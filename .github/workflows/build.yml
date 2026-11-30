@@ -100,6 +100,17 @@ jobs:
         with:
           path: out
           pattern: SuaVanBan-*
+      - name: Máy Mac lỗi thì giữ file .ipa của bản trước
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! ls out/SuaVanBan-iOS/*.ipa >/dev/null 2>&1; then
+            mkdir -p out/SuaVanBan-iOS
+            for t in $(gh release list -R ${{ github.repository }} -L 20 --json tagName -q '.[].tagName'); do
+              gh release download "$t" -R ${{ github.repository }} -p 'SuaVanBan-iOS.ipa' -D out/SuaVanBan-iOS && break || true
+            done
+          fi
+          ls -R out
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
