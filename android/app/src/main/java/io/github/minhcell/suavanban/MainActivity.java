@@ -164,7 +164,7 @@ public class MainActivity extends Activity {
                     data = bo.toByteArray();
                 }
                 if (persist) addRecent(name, u.toString());
-                deliver(name, Base64.encodeToString(data, Base64.NO_WRAP), persist ? u.toString() : "");
+                deliver(name, Base64.encodeToString(data, Base64.NO_WRAP), u.toString());
             } catch (Throwable e) {
                 err("Lỗi mở file: " + (e instanceof OutOfMemoryError ? "không đủ bộ nhớ" : e.getMessage()));
             }
