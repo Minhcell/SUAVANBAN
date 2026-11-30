@@ -246,7 +246,78 @@
     RANK: a => { const v = toNum(scalar(a[0])), list = nums([a[1]]), asc = a.length > 2 && toNum(scalar(a[2])) !== 0; return 1 + list.filter(x => asc ? x < v : x > v).length; }
   };
   FN["RANK.EQ"] = FN.RANK;
-  const LAZY = new Set(["IF", "IFERROR"]);
+  // ---- bổ sung: ngày tháng
+  const DAY = 86400000;
+  const ymd = d => [d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()];
+  Object.assign(FN, {
+    EDATE: a => { const [y, m, d] = ymd(toDate(scalar(a[0]))); const n = toNum(scalar(a[1])); const t = new Date(Date.UTC(y, m + n, 1)); const last = new Date(Date.UTC(y, m + n + 1, 0)).getUTCDate(); return new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), Math.min(d, last))); },
+    EOMONTH: a => { const [y, m] = ymd(toDate(scalar(a[0]))); return new Date(Date.UTC(y, m + toNum(scalar(a[1])) + 1, 0)); },
+    WEEKDAY: a => { const d = toDate(scalar(a[0])).getUTCDay(), t = a.length > 1 ? toNum(scalar(a[1])) : 1; return t === 2 ? (d + 6) % 7 + 1 : t === 3 ? (d + 6) % 7 : d + 1; },
+    HOUR: a => toDate(scalar(a[0])).getUTCHours(), MINUTE: a => toDate(scalar(a[0])).getUTCMinutes(), SECOND: a => toDate(scalar(a[0])).getUTCSeconds(),
+    TIME: a => (toNum(scalar(a[0])) * 3600 + toNum(scalar(a[1])) * 60 + toNum(scalar(a[2]))) / 86400,
+    DAYS: a => Math.round((toDate(scalar(a[0])) - toDate(scalar(a[1]))) / DAY),
+    DATEDIF: a => {
+      const d1 = toDate(scalar(a[0])), d2 = toDate(scalar(a[1])), u = toStr(scalar(a[2])).toUpperCase();
+      if (d2 < d1) throw E("#NUM!");
+      const [y1, m1, dd1] = ymd(d1), [y2, m2, dd2] = ymd(d2);
+      let months = (y2 - y1) * 12 + (m2 - m1) - (dd2 < dd1 ? 1 : 0);
+      switch (u) { case "Y": return Math.floor(months / 12); case "M": return months; case "D": return Math.round((d2 - d1) / DAY); case "YM": return months % 12; case "MD": { let x = dd2 - dd1; if (x < 0) x += new Date(Date.UTC(y2, m2, 0)).getUTCDate(); return x; } case "YD": { let t = new Date(Date.UTC(y2, m1, dd1)); if (t > d2) t = new Date(Date.UTC(y2 - 1, m1, dd1)); return Math.round((d2 - t) / DAY); } }
+      throw E("#NUM!");
+    },
+    NETWORKDAYS: a => { let d1 = toDate(scalar(a[0])), d2 = toDate(scalar(a[1])), sign = 1; if (d2 < d1) { [d1, d2] = [d2, d1]; sign = -1; } const hol = new Set(a.length > 2 ? cells(a[2]).filter(x => x != null).map(x => Math.round(toNum(x))) : []); let n = 0; for (let t = d1.getTime(); t <= d2.getTime(); t += DAY) { const d = new Date(t).getUTCDay(); if (d && d !== 6 && !hol.has(Math.round((t - EPOCH) / DAY))) n++; } return n * sign; },
+    DATEVALUE: a => { const s = toStr(scalar(a[0])).trim(); const m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/); if (!m) throw E("#VALUE!"); let y = +m[3]; if (y < 100) y += 2000; return (Date.UTC(y, +m[2] - 1, +m[1]) - EPOCH) / DAY; },
+    // chuỗi
+    FIND: a => { const k = toStr(scalar(a[1])).indexOf(toStr(scalar(a[0])), (a.length > 2 ? toNum(scalar(a[2])) : 1) - 1); if (k < 0) throw E("#VALUE!"); return k + 1; },
+    SEARCH: a => { const k = toStr(scalar(a[1])).toLowerCase().indexOf(toStr(scalar(a[0])).toLowerCase(), (a.length > 2 ? toNum(scalar(a[2])) : 1) - 1); if (k < 0) throw E("#VALUE!"); return k + 1; },
+    REPLACE: a => { const s = toStr(scalar(a[0])), st = toNum(scalar(a[1])) - 1, n = toNum(scalar(a[2])); return s.slice(0, st) + toStr(scalar(a[3])) + s.slice(st + n); },
+    REPT: a => toStr(scalar(a[0])).repeat(Math.max(0, toNum(scalar(a[1])))),
+    EXACT: a => toStr(scalar(a[0])) === toStr(scalar(a[1])),
+    CHAR: a => String.fromCharCode(toNum(scalar(a[0]))), CODE: a => toStr(scalar(a[0])).charCodeAt(0) || 0,
+    UNICHAR: a => String.fromCodePoint(toNum(scalar(a[0]))), UNICODE: a => toStr(scalar(a[0])).codePointAt(0) || 0,
+    CLEAN: a => toStr(scalar(a[0])).replace(/[\x00-\x1F]/g, ""),
+    T: a => { const v = scalar(a[0]); return typeof v === "string" ? v : ""; },
+    N: a => { const v = scalar(a[0]); return typeof v === "number" ? v : typeof v === "boolean" ? +v : 0; },
+    FIXED: a => { const d = a.length > 1 ? toNum(scalar(a[1])) : 2; const x = round(toNum(scalar(a[0])), d).toFixed(Math.max(0, d)); return a.length > 2 && toBool(scalar(a[2])) ? x : x.replace(/\B(?=(\d{3})+(?!\d))/g, ","); },
+    // thống kê
+    MEDIAN: a => { const n = nums(a).sort((x, y) => x - y); if (!n.length) throw E("#NUM!"); const m = n.length >> 1; return n.length % 2 ? n[m] : (n[m - 1] + n[m]) / 2; },
+    MODE: a => { const n = nums(a), c = new Map(); let best = null, bc = 1; for (const x of n) { const k = (c.get(x) || 0) + 1; c.set(x, k); if (k > bc) { bc = k; best = x; } } if (best === null) throw E("#N/A"); return best; },
+    STDEV: a => { const n = nums(a); if (n.length < 2) throw E("#DIV/0!"); const m = n.reduce((s, x) => s + x, 0) / n.length; return Math.sqrt(n.reduce((s, x) => s + (x - m) ** 2, 0) / (n.length - 1)); },
+    STDEVP: a => { const n = nums(a); if (!n.length) throw E("#DIV/0!"); const m = n.reduce((s, x) => s + x, 0) / n.length; return Math.sqrt(n.reduce((s, x) => s + (x - m) ** 2, 0) / n.length); },
+    VAR: a => { const n = nums(a); if (n.length < 2) throw E("#DIV/0!"); const m = n.reduce((s, x) => s + x, 0) / n.length; return n.reduce((s, x) => s + (x - m) ** 2, 0) / (n.length - 1); },
+    LARGE: a => { const n = nums([a[0]]).sort((x, y) => y - x), k = toNum(scalar(a[1])); if (k < 1 || k > n.length) throw E("#NUM!"); return n[k - 1]; },
+    SMALL: a => { const n = nums([a[0]]).sort((x, y) => x - y), k = toNum(scalar(a[1])); if (k < 1 || k > n.length) throw E("#NUM!"); return n[k - 1]; },
+    SUMPRODUCT: a => { const arrs = a.map(cells); const n = arrs[0].length; let s = 0; for (let i = 0; i < n; i++) { let p = 1; for (const ar of arrs) { const v = ar[i]; p *= typeof v === "number" ? v : 0; } s += p; } return s; },
+    AVERAGEIFS: a => { const sc = cells(a[0]); const fs = []; for (let i = 1; i + 1 < a.length; i += 2) fs.push([cells(a[i]), crit(a[i + 1])]); let s = 0, n = 0; sc.forEach((v, k) => { if (typeof v === "number" && fs.every(([c, f]) => f(c[k]))) { s += v; n++; } }); if (!n) throw E("#DIV/0!"); return s / n; },
+    MAXIFS: a => { const sc = cells(a[0]); const fs = []; for (let i = 1; i + 1 < a.length; i += 2) fs.push([cells(a[i]), crit(a[i + 1])]); let m = null; sc.forEach((v, k) => { if (typeof v === "number" && fs.every(([c, f]) => f(c[k]))) m = m === null ? v : Math.max(m, v); }); return m === null ? 0 : m; },
+    MINIFS: a => { const sc = cells(a[0]); const fs = []; for (let i = 1; i + 1 < a.length; i += 2) fs.push([cells(a[i]), crit(a[i + 1])]); let m = null; sc.forEach((v, k) => { if (typeof v === "number" && fs.every(([c, f]) => f(c[k]))) m = m === null ? v : Math.min(m, v); }); return m === null ? 0 : m; },
+    // toán
+    CEILING: a => { const x = toNum(scalar(a[0])), s = a.length > 1 ? toNum(scalar(a[1])) : 1; return s ? Math.ceil(x / s - 1e-12) * s : 0; },
+    FLOOR: a => { const x = toNum(scalar(a[0])), s = a.length > 1 ? toNum(scalar(a[1])) : 1; return s ? Math.floor(x / s + 1e-12) * s : 0; },
+    MROUND: a => { const x = toNum(scalar(a[0])), s = toNum(scalar(a[1])); return s ? Math.round(x / s) * s : 0; },
+    TRUNC: a => { const d = a.length > 1 ? toNum(scalar(a[1])) : 0, f = Math.pow(10, d); return Math.trunc(toNum(scalar(a[0])) * f) / f; },
+    SIGN: a => Math.sign(toNum(scalar(a[0]))), EXP: a => Math.exp(toNum(scalar(a[0]))),
+    LN: a => { const x = toNum(scalar(a[0])); if (x <= 0) throw E("#NUM!"); return Math.log(x); },
+    LOG: a => { const x = toNum(scalar(a[0])), b = a.length > 1 ? toNum(scalar(a[1])) : 10; if (x <= 0) throw E("#NUM!"); return Math.log(x) / Math.log(b); },
+    LOG10: a => { const x = toNum(scalar(a[0])); if (x <= 0) throw E("#NUM!"); return Math.log10(x); },
+    RAND: () => Math.random(), RANDBETWEEN: a => { const lo = Math.ceil(toNum(scalar(a[0]))), hi = Math.floor(toNum(scalar(a[1]))); return lo + Math.floor(Math.random() * (hi - lo + 1)); },
+    EVEN: a => { const x = toNum(scalar(a[0])); const c = Math.ceil(Math.abs(x) / 2) * 2; return x < 0 ? -c : c; },
+    ODD: a => { const x = toNum(scalar(a[0])); let c = Math.ceil(Math.abs(x)); if (c % 2 === 0) c++; return x < 0 ? -c : c; },
+    GCD: a => nums(a).reduce((g, x) => { x = Math.abs(Math.trunc(x)); while (x) [g, x] = [x, g % x]; return g; }, 0),
+    QUOTIENT: a => { const d = toNum(scalar(a[1])); if (!d) throw E("#DIV/0!"); return Math.trunc(toNum(scalar(a[0])) / d); },
+    // logic, tra cứu
+    IFS: a => { for (let i = 0; i + 1 < a.length; i += 2) if (toBool(scalar(a[i]))) return a[i + 1]; throw E("#N/A"); },
+    SWITCH: a => { const v = scalar(a[0]); let i = 1; for (; i + 1 < a.length; i += 2) if (eq(scalar(a[i]), v)) return a[i + 1]; if (i < a.length) return a[i]; throw E("#N/A"); },
+    XOR: a => flat(a).filter(x => x.v !== null && x.v !== "").reduce((s, x) => s !== toBool(x.v), false),
+    CHOOSE: a => { const k = toNum(scalar(a[0])); if (k < 1 || k >= a.length) throw E("#VALUE!"); return a[k]; },
+    XLOOKUP: a => { const v = scalar(a[0]), look = cells(a[1]), ret = a[2].rng ? a[2].rng : [[scalar(a[2])]]; const k = look.findIndex(x => eq(x, v)); if (k < 0) { if (a.length > 3 && a[3] !== null) return a[3]; throw E("#N/A"); } const vert = ret.length > 1; return vert ? ret[k][0] : ret[0][k]; },
+    ROWS: a => a[0].rng ? a[0].rng.length : 1, COLUMNS: a => a[0].rng ? (a[0].rng[0] || []).length : 1,
+    ISEVEN: a => Math.trunc(toNum(scalar(a[0]))) % 2 === 0, ISODD: a => Math.abs(Math.trunc(toNum(scalar(a[0])))) % 2 === 1,
+    ISNA: a => { const v = scalar(a[0]); return isErr(v) && v.code === "#N/A"; }, ISLOGICAL: a => typeof scalar(a[0]) === "boolean",
+    NA: () => { throw E("#N/A"); }
+  });
+  FN["STDEV.S"] = FN.STDEV; FN["STDEV.P"] = FN.STDEVP; FN["VAR.S"] = FN.VAR; FN["MODE.SNGL"] = FN.MODE; FN["CEILING.MATH"] = FN.CEILING; FN["FLOOR.MATH"] = FN.FLOOR;
+  FN.IFNA = a => a[0];
+  const LAZY = new Set(["IF", "IFERROR", "IFNA"]);
   function toDate(v) { if (v instanceof Date) return v; return new Date(EPOCH + toNum(v) * 86400000); }
   function eq(a, b) {
     if (typeof a === "string" && typeof b === "string") return a.toLowerCase() === b.toLowerCase();
@@ -287,6 +358,7 @@
         const f = FN[node.n];
         if (!f) throw UNKNOWN;
         if (LAZY.has(node.n)) {
+          if (node.n === "IFNA") { try { const v = scalar(ev(node.args[0], env)); if (isErr(v) && v.code === "#N/A") return node.args.length > 1 ? ev(node.args[1], env) : ""; return v; } catch (e) { if (e === UNKNOWN) throw e; if (isErr(e) && e.code === "#N/A") return node.args.length > 1 ? ev(node.args[1], env) : ""; throw e; } }
           if (node.n === "IFERROR") { try { const v = scalar(ev(node.args[0], env)); if (isErr(v)) throw v; return v; } catch (e) { if (e === UNKNOWN) throw e; return node.args.length > 1 ? ev(node.args[1], env) : ""; } }
           const c = toBool(scalar(ev(node.args[0], env)));
           if (c) return node.args.length > 1 ? ev(node.args[1], env) : true;
@@ -346,5 +418,17 @@
     });
   }
 
-  window.Formula = { evaluate, shift, colNum, colName, parseRef, XErr, isErr, fmt: null };
+  const HINT = {
+    SUM: "SUM(vùng) – tổng", AVERAGE: "AVERAGE(vùng) – trung bình", MIN: "MIN(vùng)", MAX: "MAX(vùng)", COUNT: "COUNT(vùng) – đếm ô số", COUNTA: "COUNTA(vùng) – đếm ô có dữ liệu", COUNTBLANK: "COUNTBLANK(vùng) – đếm ô trống",
+    IF: "IF(điều_kiện; đúng; sai)", IFS: "IFS(đk1; kq1; đk2; kq2…)", IFERROR: "IFERROR(giá_trị; nếu_lỗi)", IFNA: "IFNA(giá_trị; nếu_#N/A)", AND: "AND(đk1; đk2…)", OR: "OR(đk1; đk2…)", NOT: "NOT(đk)", SWITCH: "SWITCH(biểu_thức; giá_trị1; kq1…; mặc_định)",
+    SUMIF: "SUMIF(vùng_đk; điều_kiện; [vùng_cộng])", SUMIFS: "SUMIFS(vùng_cộng; vùng_đk1; đk1…)", COUNTIF: "COUNTIF(vùng; điều_kiện)", COUNTIFS: "COUNTIFS(vùng1; đk1; vùng2; đk2…)", AVERAGEIF: "AVERAGEIF(vùng; đk; [vùng_tb])", AVERAGEIFS: "AVERAGEIFS(vùng_tb; vùng_đk1; đk1…)", MAXIFS: "MAXIFS(vùng_max; vùng_đk; đk…)", MINIFS: "MINIFS(vùng_min; vùng_đk; đk…)",
+    VLOOKUP: "VLOOKUP(giá_trị; bảng; cột_thứ; 0)", HLOOKUP: "HLOOKUP(giá_trị; bảng; hàng_thứ; 0)", XLOOKUP: "XLOOKUP(giá_trị; vùng_tìm; vùng_trả_về; [nếu_không_thấy])", INDEX: "INDEX(vùng; hàng; [cột])", MATCH: "MATCH(giá_trị; vùng; 0)", CHOOSE: "CHOOSE(số; gt1; gt2…)",
+    ROUND: "ROUND(số; số_chữ_số)", ROUNDUP: "ROUNDUP(số; chữ_số)", ROUNDDOWN: "ROUNDDOWN(số; chữ_số)", MROUND: "MROUND(số; bội)", CEILING: "CEILING(số; bội)", FLOOR: "FLOOR(số; bội)", INT: "INT(số)", TRUNC: "TRUNC(số; [chữ_số])", ABS: "ABS(số)", MOD: "MOD(số; chia)", QUOTIENT: "QUOTIENT(số; chia)", POWER: "POWER(số; mũ)", SQRT: "SQRT(số)", PRODUCT: "PRODUCT(vùng)", SUMPRODUCT: "SUMPRODUCT(vùng1; vùng2)", RAND: "RAND()", RANDBETWEEN: "RANDBETWEEN(nhỏ; lớn)",
+    LEFT: "LEFT(chữ; số_ký_tự)", RIGHT: "RIGHT(chữ; số_ký_tự)", MID: "MID(chữ; vị_trí; số_ký_tự)", LEN: "LEN(chữ)", TRIM: "TRIM(chữ) – bỏ khoảng trắng thừa", UPPER: "UPPER(chữ)", LOWER: "LOWER(chữ)", PROPER: "PROPER(chữ) – Viết Hoa Đầu Từ", CONCAT: "CONCAT(chữ1; chữ2…)", CONCATENATE: "CONCATENATE(chữ1; chữ2…)", TEXTJOIN: "TEXTJOIN(phân_cách; bỏ_trống; vùng)", SUBSTITUTE: "SUBSTITUTE(chữ; cũ; mới)", REPLACE: "REPLACE(chữ; vị_trí; số_ký_tự; mới)", FIND: "FIND(tìm; trong_chữ)", SEARCH: "SEARCH(tìm; trong_chữ)", TEXT: "TEXT(giá_trị; \"dd/mm/yyyy\")", VALUE: "VALUE(chữ)", REPT: "REPT(chữ; số_lần)", EXACT: "EXACT(chữ1; chữ2)",
+    TODAY: "TODAY() – hôm nay", NOW: "NOW() – bây giờ", DATE: "DATE(năm; tháng; ngày)", DAY: "DAY(ngày)", MONTH: "MONTH(ngày)", YEAR: "YEAR(ngày)", WEEKDAY: "WEEKDAY(ngày; 2)", EDATE: "EDATE(ngày; số_tháng)", EOMONTH: "EOMONTH(ngày; số_tháng)", DATEDIF: "DATEDIF(từ; đến; \"Y\"|\"M\"|\"D\")", DAYS: "DAYS(đến; từ)", NETWORKDAYS: "NETWORKDAYS(từ; đến; [ngày_nghỉ])", HOUR: "HOUR(giờ)", MINUTE: "MINUTE(giờ)", TIME: "TIME(giờ; phút; giây)", DATEVALUE: "DATEVALUE(\"dd/mm/yyyy\")",
+    MEDIAN: "MEDIAN(vùng) – trung vị", MODE: "MODE(vùng) – giá trị hay gặp", STDEV: "STDEV(vùng) – độ lệch chuẩn", VAR: "VAR(vùng) – phương sai", LARGE: "LARGE(vùng; k) – lớn thứ k", SMALL: "SMALL(vùng; k) – nhỏ thứ k", RANK: "RANK(số; vùng; [0=giảm])",
+    ISBLANK: "ISBLANK(ô)", ISNUMBER: "ISNUMBER(ô)", ISTEXT: "ISTEXT(ô)", ISERROR: "ISERROR(ô)", ROWS: "ROWS(vùng)", COLUMNS: "COLUMNS(vùng)"
+  };
+  const NAMES = Object.keys(FN).sort();
+  window.Formula = { evaluate, shift, colNum, colName, parseRef, XErr, isErr, fmt: null, names: NAMES, hint: n => HINT[n] || n + "(…)" };
 })();

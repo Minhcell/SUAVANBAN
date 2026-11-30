@@ -82,6 +82,9 @@
   function goHome() {
     show("home"); cur = null; setDirty(false); loadRecent();
     doc.innerHTML = ""; hist.stack = []; hist.idx = -1;
+    ["hdrBox", "ftrBox"].forEach(id => { $(id).classList.add("hidden"); $(id).querySelectorAll("[contenteditable]").forEach(x => x.remove()); });
+    track = false;
+    document.querySelectorAll("#printArea,#printCss").forEach(x => x.remove());
   }
 
   // ================================================================ MỞ FILE
@@ -142,10 +145,16 @@
         const r = await Word.load(bytes, doc);
         if (r.fonts) note = "tcvn3";
       } else if (kind === "doc") {
-        const text = Word.docText(bytes);
-        await Word.loadPlainText(text, doc);
         cur.name = baseName(name) + ".docx"; cur.needSaveAs = true;
-        note = TextOps.looksTcvn3(text) ? "tcvn3doc" : "doc";
+        try {
+          const r = await Word.loadDoc(bytes, doc);
+          note = r.fonts || TextOps.looksTcvn3(doc.textContent) ? "tcvn3doc2" : "doc2";
+        } catch (er) {
+          console.warn(er);
+          const text = Word.docText(bytes);
+          await Word.loadPlainText(text, doc);
+          note = TextOps.looksTcvn3(text) ? "tcvn3doc" : "doc";
+        }
       } else {
         let text = new TextDecoder("utf-8").decode(bytes);
         if (text.includes("�")) text = new TextDecoder("windows-1258").decode(bytes);
@@ -155,8 +164,9 @@
       }
       setMode("word"); setWZoom(wZoom);
       wordAfterLoad();
+      if (note === "doc2" || note === "tcvn3doc2") banner("Đã mở file .doc (Word 97-2003) kèm định dạng. Khi lưu sẽ thành file .docx.");
       if (note === "doc" || note === "tcvn3doc") banner("File .doc cũ: đã lấy phần chữ (định dạng không giữ được). Khi lưu sẽ thành file .docx mới.");
-      if (note === "tcvn3" || note === "tcvn3doc") setTimeout(() => banner("Văn bản dùng font TCVN3 (.VnTime) – chữ có thể bị lỗi. Chuyển sang Unicode?", [{ t: "Chuyển ngay", f: () => { runQuick("tcvn3"); banner(null); } }]), 50);
+      if (note === "tcvn3" || note === "tcvn3doc" || note === "tcvn3doc2") setTimeout(() => banner("Văn bản dùng font TCVN3 (.VnTime) – chữ có thể bị lỗi. Chuyển sang Unicode?", [{ t: "Chuyển ngay", f: () => { runQuick("tcvn3"); banner(null); } }]), 50);
     } else {
       const r = await Excel.load(bytes, name);
       cur = { kind: "excel", name, fmt: kind === "csv" ? "csv" : "xlsx", uri };
@@ -199,7 +209,7 @@
   // ================================================================ LƯU FILE
   async function buildBytes(fmt) {
     if (cur.kind === "word") {
-      if (fmt === "docx") return await Word.save(doc);
+      if (fmt === "docx") { const sc = $("wScale"), z = sc.style.zoom; sc.style.zoom = ""; try { return await Word.save(doc); } finally { sc.style.zoom = z; } }
       if (fmt === "txt") return enc("﻿" + Word.plainText(doc).replace(/\n/g, "\r\n"));
       if (fmt === "html") return enc(await Word.htmlExport(doc, baseName(cur.name)));
     } else {
@@ -244,6 +254,7 @@
   window.onNativeSaved = function (name, uri) {
     busy(false);
     const s = savingAs || { fmt: cur.fmt }; savingAs = null;
+    if (s.fmt === "__extra") { toast("Đã lưu: " + name); return; }
     afterSaved(name || cur.name, uri, s.fmt);
     toast("Đã lưu: " + (name || cur.name));
   };
@@ -295,7 +306,7 @@
   function hRestore(i) {
     hist.idx = i; doc.innerHTML = hist.stack[i]; Word.renumber(doc); setDirty(true); updateStatus();
   }
-  function wordAfterLoad() { hSnap(); updateStatus(); clearFind(); }
+  function wordAfterLoad() { hSnap(); updateStatus(); clearFind(); fillStyles(); showHF(); Word.renumberNotes(doc); setWZoom(wZoom); }
   function edited() {
     setDirty(true);
     clearTimeout(hist.timer); hist.timer = setTimeout(hSnap, 700);
@@ -475,31 +486,349 @@
     const bytes = new Uint8Array(await f.arrayBuffer());
     const url = Word.regImg(bytes, f.type || "image/png");
     const im = new Image(); im.src = url; await im.decode().catch(() => { });
-    let w = im.naturalWidth || 400, h = im.naturalHeight || 300;
-    const max = 600; if (w > max) { h = Math.round(h * max / w); w = max; }
-    exec("insertHTML", `<img src="${url}" width="${w}" height="${h}">`);
+    let w = im.naturalWidth || 400, hh = im.naturalHeight || 300;
+    if (replaceTarget) { const t = replaceTarget; replaceTarget = null; const W0 = +t.getAttribute("width") || w; op(() => { t.src = url; delete t.dataset.rid; t.setAttribute("width", W0); t.setAttribute("height", Math.round(hh * W0 / w)); }); return; }
+    const max = 600; if (w > max) { hh = Math.round(hh * max / w); w = max; }
+    exec("insertHTML", `<img src="${url}" width="${w}" height="${hh}">`);
   });
-  // chạm vào ảnh → đổi cỡ / xóa
-  doc.addEventListener("click", async e => {
-    const img = e.target.closest("img"); if (!img || img.closest(".raw")) return;
-    doc.querySelectorAll("img.sel").forEach(x => x.classList.remove("sel")); img.classList.add("sel");
-    const w0 = +img.getAttribute("width") || img.naturalWidth, h0 = +img.getAttribute("height") || img.naturalHeight;
-    const v = await dialog("Ảnh", "Chọn cỡ ảnh (theo bề ngang trang)", [{ t: "25%", v: 0.25 }, { t: "50%", v: 0.5 }, { t: "75%", v: 0.75 }, { t: "100%", v: 1 }, { t: "🗑 Xóa", v: "del" }, { t: "Đóng", v: null }]);
-    img.classList.remove("sel");
-    if (v === null) return;
-    op(() => {
-      if (v === "del") { img.remove(); return; }
-      const W = 600 * v; img.setAttribute("width", Math.round(W)); img.setAttribute("height", Math.round(h0 * W / (w0 || W)));
+  // ------------------------------------------------------------------ hộp thoại biểu mẫu
+  function h(tag, props, ...kids) {
+    const e = document.createElement(tag);
+    if (props) for (const k in props) { if (k === "on") for (const ev in props.on) e.addEventListener(ev, props.on[ev]); else if (k === "style") e.style.cssText = props.style; else if (k in e) e[k] = props[k]; else e.setAttribute(k, props[k]); }
+    for (const c of kids) if (c != null) e.append(c);
+    return e;
+  }
+  function formDlg(title, build, okText, extraBtns) {
+    return new Promise(res => {
+      $("dlgTitle").textContent = title;
+      const body = $("dlgBody"); body.innerHTML = "";
+      const get = build(body);
+      const bt = $("dlgBtns"); bt.innerHTML = "";
+      const close = v => { $("dlg").classList.remove("show"); res(v); };
+      (extraBtns || []).forEach(x => bt.appendChild(h("button", { textContent: x.t, on: { click: () => close({ _btn: x.v }) } })));
+      bt.appendChild(h("button", { textContent: "Hủy", on: { click: () => close(null) } }));
+      if (okText !== false) bt.appendChild(h("button", { textContent: okText || "Áp dụng", className: "primary", on: { click: () => close(get ? get() : true) } }));
+      $("dlg").classList.add("show");
     });
+  }
+  function chips(opts, val, multi) {
+    const box = h("div", { className: "chips" }); let cur = val;
+    opts.forEach(([v, t]) => { const b = h("button", { textContent: t, className: v === val ? "on" : "", on: { click: () => { box.querySelectorAll("button").forEach(x => x.classList.remove("on")); b.classList.add("on"); cur = v; } } }); box.appendChild(b); });
+    box.value = () => cur; return box;
+  }
+  const COLORS = [["", "Không màu"], ["#FFFF00", "Vàng"], ["#FFD966", "Vàng nhạt"], ["#C6E0B4", "Xanh lá nhạt"], ["#BDD7EE", "Xanh dương nhạt"], ["#F8CBAD", "Cam nhạt"], ["#D9D9D9", "Xám"], ["#FF0000", "Đỏ"], ["#00B050", "Xanh lá"], ["#0070C0", "Xanh dương"]];
+
+  // ------------------------------------------------------------------ chạm vào đối tượng trong văn bản
+  doc.addEventListener("click", async e => {
+    if (cellPick) { const td = e.target.closest("td,th"); if (td) { td.classList.toggle("csel"); e.preventDefault(); return; } }
+    const cm = e.target.closest(".cmt"); if (cm) return commentDlg(cm.dataset.cid);
+    const fn = e.target.closest(".raw.fn"); if (fn) return noteDlg(fn);
+    const toc = e.target.closest(".toc"); if (toc) { if (await confirmDlg("Mục lục", "Cập nhật mục lục theo các tiêu đề hiện có?", "Cập nhật")) op(() => toc.replaceWith(Word.buildToc(doc))); return; }
+    const img = e.target.closest("img"); if (!img || img.closest(".raw")) return;
+    imageDlg(img);
   });
+  async function imageDlg(img) {
+    doc.querySelectorAll("img.sel").forEach(x => x.classList.remove("sel")); img.classList.add("sel");
+    const pagePx = (Word.ctx() ? Word.ctx().contentW : 9355) / 15;
+    const w0 = +img.getAttribute("width") || img.naturalWidth || 300, h0 = +img.getAttribute("height") || img.naturalHeight || 200;
+    const blk = img.closest("p,div,td") || doc;
+    const r = await formDlg("Định dạng ảnh", body => {
+      const cm = h("input", { type: "number", step: "0.1", value: (w0 / 96 * 2.54).toFixed(1) });
+      const pct = chips([["25", "25%"], ["33", "1/3"], ["50", "50%"], ["75", "75%"], ["100", "Cả bề ngang"]], null);
+      pct.addEventListener("click", () => { const v = +pct.value(); if (v) cm.value = (pagePx * v / 100 / 96 * 2.54).toFixed(1); });
+      const wrap = chips([["inline", "Trong dòng chữ"], ["sqL", "Bao quanh – ảnh trái"], ["sqR", "Bao quanh – ảnh phải"], ["tb", "Trên & dưới chữ"], ["behind", "Sau chữ"], ["front", "Trước chữ"]], img.dataset.wrap || "inline");
+      const curAl = img.dataset.wrap ? (img.dataset.al || "left") : (getComputedStyle(blk).textAlign === "center" ? "center" : getComputedStyle(blk).textAlign === "right" ? "right" : "left");
+      const al = chips([["left", "Trái"], ["center", "Giữa"], ["right", "Phải"]], curAl);
+      const bd = chips([["0", "Không viền"], ["1", "Viền mảnh"]], img.dataset.bd === "1" ? "1" : "0");
+      body.append(h("label", null, "Bề ngang (cm) – chiều cao tự giữ tỉ lệ"), cm, pct, h("label", null, "Bố trí ảnh với chữ"), wrap, h("label", null, "Căn ảnh"), al, h("label", null, "Viền ảnh"), bd);
+      return () => ({ cm: +cm.value, wrap: wrap.value(), al: al.value(), bd: bd.value() });
+    }, "Áp dụng", [{ t: "🔁 Thay ảnh", v: "replace" }, { t: "🗑 Xóa", v: "del" }]);
+    img.classList.remove("sel");
+    if (!r) return;
+    if (r._btn === "del") return op(() => img.remove());
+    if (r._btn === "replace") { replaceTarget = img; $("imgPick").value = ""; $("imgPick").click(); return; }
+    op(() => {
+      if (r.cm > 0) { const W = Math.min(pagePx, r.cm / 2.54 * 96); img.setAttribute("width", Math.round(W)); img.setAttribute("height", Math.round(h0 * W / w0)); }
+      if (r.wrap === "inline") { delete img.dataset.wrap; delete img.dataset.al; if (blk !== doc && blk.tagName !== "TD") blk.style.textAlign = r.al === "left" ? "" : r.al; }
+      else { img.dataset.wrap = r.wrap; if (/^sq/.test(r.wrap)) delete img.dataset.al; else if (r.al !== "left") img.dataset.al = r.al; else delete img.dataset.al; }
+      if (r.bd === "1") img.dataset.bd = "1"; else delete img.dataset.bd;
+    });
+  }
+  let replaceTarget = null;
+
+  // ------------------------------------------------------------------ kiểu đoạn
+  function fillStyles() {
+    const sel = $("wStyle"); sel.innerHTML = '<option value="">Kiểu…</option>';
+    if (!Word.ctx()) return;
+    for (const st of Word.styleList()) sel.appendChild(h("option", { value: st.id, textContent: st.name }));
+  }
+  $("wStyle").addEventListener("change", e => {
+    const id = e.target.value; if (!id) return;
+    op(() => selBlocks().forEach(b => { if (b.tagName === "TD") return; const n = /^H\d$/.test(b.tagName) ? changeTag(b, "p") : b; Word.applyStyle(n, id); }));
+    e.target.value = "";
+  });
+
+  // ------------------------------------------------------------------ trang: khổ giấy, tiêu đề / chân trang
+  function showHF() {
+    const c = Word.ctx(); if (!c) return;
+    for (const [kind, id] of [["hdr", "hdrBox"], ["ftr", "ftrBox"]]) {
+      const box = $(id), H = c[kind];
+      box.querySelectorAll("[contenteditable]").forEach(x => { if (!H || x !== H.el) x.remove(); });
+      if (!H) { box.classList.add("hidden"); continue; }
+      H.el.contentEditable = "true"; H.el.spellcheck = false;
+      H.el.style.fontFamily = doc.style.fontFamily; H.el.style.fontSize = doc.style.fontSize;
+      if (H.el.parentNode !== box) box.appendChild(H.el);
+      box.classList.remove("hidden");
+      Word.renumber(H.el); Word.renumberNotes(H.el);
+    }
+  }
+  ["hdrBox", "ftrBox"].forEach(id => $(id).addEventListener("input", () => setDirty(true)));
+  async function pageSetup() {
+    const c = Word.ctx(), S = c.sect;
+    const sizes = Word.pageSizes;
+    const curSize = Object.keys(sizes).find(k => { const [a, b] = sizes[k]; return (Math.abs(a - Math.min(S.w, S.h)) < 30 && Math.abs(b - Math.max(S.w, S.h)) < 30); }) || "A4";
+    const cmv = t => (t / 567).toFixed(2).replace(/\.?0+$/, "");
+    const r = await formDlg("Khổ giấy & lề", body => {
+      const size = chips(Object.keys(sizes).map(k => [k, k]), curSize);
+      const ori = chips([["portrait", "Dọc"], ["landscape", "Ngang"]], S.orient === "landscape" ? "landscape" : "portrait");
+      const inp = v => h("input", { type: "number", step: "0.1", value: cmv(v) });
+      const T = inp(S.top), B = inp(S.bottom), L = inp(S.left), R = inp(S.right);
+      const pre = chips([["nd30", "Chuẩn văn bản HC (NĐ 30): trên 2 · dưới 2 · trái 3 · phải 1,5"], ["narrow", "Hẹp 1,27"], ["normal", "Thường 2,54"]], null);
+      pre.addEventListener("click", () => { const v = pre.value(); const m = v === "nd30" ? [2, 2, 3, 1.5] : v === "narrow" ? [1.27, 1.27, 1.27, 1.27] : [2.54, 2.54, 2.54, 2.54]; [T.value, B.value, L.value, R.value] = m; });
+      body.append(h("label", null, "Khổ giấy"), size, h("label", null, "Hướng giấy"), ori, h("label", null, "Lề (cm)"),
+        h("div", { className: "row" }, h("div", null, "Trên", T), h("div", null, "Dưới", B)), h("div", { className: "row" }, h("div", null, "Trái", L), h("div", null, "Phải", R)), pre);
+      return () => ({ size: size.value(), ori: ori.value(), m: [T.value, B.value, L.value, R.value].map(Number) });
+    });
+    if (!r) return;
+    const [a, b] = sizes[r.size];
+    S.orient = r.ori; S.w = r.ori === "landscape" ? b : a; S.h = r.ori === "landscape" ? a : b;
+    [S.top, S.bottom, S.left, S.right] = r.m.map(v => Math.round(Math.max(0, v) * 567));
+    c.contentW = Math.max(2000, S.w - S.left - S.right);
+    setDirty(true); setWZoom(wZoom); toast("Đã đặt khổ " + r.size + (r.ori === "landscape" ? " ngang" : " dọc"));
+  }
+  function editHF(kind) {
+    const H = Word.ensureHF(kind); showHF();
+    setTimeout(() => { H.el.focus(); const s = getSelection(), r = document.createRange(); r.selectNodeContents(H.el.lastElementChild || H.el); r.collapse(false); s.removeAllRanges(); s.addRange(r); H.el.scrollIntoView({ block: "center" }); }, 50);
+  }
+  function insertPageNum(withTotal) {
+    const H = Word.ensureHF("ftr"); showHF();
+    const p = h("p", { style: "text-align:center" });
+    if (withTotal) p.append("Trang ", Word.fieldSpan("PAGE", "[trang]"), " / ", Word.fieldSpan("NUMPAGES", "[tổng]"));
+    else p.append(Word.fieldSpan("PAGE", "[số trang]"));
+    const last = H.el.lastElementChild;
+    if (last && !last.textContent.trim() && !last.querySelector("img,.raw")) last.replaceWith(p); else H.el.appendChild(p);
+    setDirty(true); toast("Đã chèn số trang vào chân trang");
+  }
+  $("mPage").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return; closeMenus();
+    switch (b.dataset.pg) {
+      case "view": pageMode = !pageMode; setWZoom(1); toast(pageMode ? "Đang xem dạng trang in" : "Đang xem dạng đọc (chữ tự xuống dòng theo màn hình)"); break;
+      case "setup": pageSetup(); break;
+      case "hdr": editHF("hdr"); break;
+      case "ftr": editHF("ftr"); break;
+      case "pnum": insertPageNum(false); break;
+      case "pnumOf": insertPageNum(true); break;
+      case "break": exec("insertHTML", '<span class="pbr" contenteditable="false"></span>'); break;
+    }
+  });
+
+  // ------------------------------------------------------------------ theo dõi thay đổi
+  let track = false;
+  const author = () => Word.author;
+  try { const a = localStorage.getItem("svbAuthor"); if (a) Word.author = a; } catch (e) { }
+  function mkIns(text) { const i = document.createElement("ins"); i.className = "tc"; i.dataset.au = author(); i.dataset.dt = Word.isoNow(); i.textContent = text; return i; }
+  function inOwnIns(node) { const e = node && (node.nodeType === 3 ? node.parentElement : node); const i = e && e.closest && e.closest("ins.tc"); return i && doc.contains(i) && i.dataset.au === author() ? i : null; }
+  // bọc phần chữ vừa gõ (đã nằm trong văn bản) vào <ins>
+  function wrapTyped(len) {
+    const s = getSelection(); if (!s.rangeCount || !len) return;
+    const r = s.getRangeAt(0); const n = r.startContainer;
+    if (n.nodeType !== 3 || inOwnIns(n)) return;
+    const end = r.startOffset, start = Math.max(0, end - len);
+    if (start === end) return;
+    const mid = n.splitText(start); mid.splitText(end - start);
+    const ins = mkIns(""); mid.replaceWith(ins); ins.appendChild(mid);
+    const rr = document.createRange(); rr.setStart(mid, mid.data.length); rr.collapse(true); s.removeAllRanges(); s.addRange(rr);
+  }
+  let composing = false;
+  doc.addEventListener("compositionstart", () => composing = true);
+  doc.addEventListener("compositionend", e => { composing = false; if (track && e.data) { wrapTyped(e.data.length); edited(); } });
+  doc.addEventListener("input", e => { if (track && !composing && e.inputType === "insertText" && e.data) wrapTyped(e.data.length); }, true);
+  doc.addEventListener("beforeinput", e => {
+    if (!track || !e.cancelable) return;
+    const t = e.inputType;
+    if (!/^delete/.test(t)) return;
+    const s = getSelection(); if (!s.rangeCount) return;
+    let r = s.getRangeAt(0).cloneRange();
+    if (r.collapsed) {
+      s.modify("extend", /Backward/.test(t) ? "backward" : "forward", /Word/.test(t) ? "word" : "character");
+      r = s.getRangeAt(0).cloneRange();
+    }
+    if (r.collapsed) return;
+    const blkA = r.startContainer.parentElement && r.startContainer.parentElement.closest("p,div,td,li,h1,h2,h3"), blkB = r.endContainer.parentElement && r.endContainer.parentElement.closest("p,div,td,li,h1,h2,h3");
+    if (blkA !== blkB) return; // xóa qua nhiều đoạn: để mặc định
+    e.preventDefault();
+    if (inOwnIns(r.startContainer) && inOwnIns(r.endContainer) === inOwnIns(r.startContainer)) { r.deleteContents(); edited(); return; }
+    if (r.startContainer.parentElement.closest("del.tc")) { s.collapse(r.startContainer, r.startOffset); return; }
+    const frag = r.extractContents();
+    frag.querySelectorAll && frag.querySelectorAll("ins.tc").forEach(i => { if (i.dataset.au === author()) i.remove(); });
+    const d = document.createElement("del"); d.className = "tc"; d.dataset.au = author(); d.dataset.dt = Word.isoNow(); d.appendChild(frag);
+    if (d.textContent) r.insertNode(d);
+    const rr = document.createRange();
+    if (/Backward/.test(t) && d.parentNode) rr.setStartBefore(d); else if (d.parentNode) rr.setStartAfter(d); else rr.setStart(r.startContainer, r.startOffset);
+    rr.collapse(true); s.removeAllRanges(); s.addRange(rr);
+    edited();
+  });
+  function unwrap(e) { e.replaceWith(...e.childNodes); }
+  function changeAt() { const r = curRange(); if (!r) return null; let n = r.startContainer; if (n.nodeType === 3) n = n.parentNode; return n.closest ? n.closest("ins.tc,del.tc") : null; }
+  let tcIdx = -1;
+  $("mReview").addEventListener("click", async e => {
+    const b = e.target.closest("button"); if (!b) return; closeMenus();
+    switch (b.dataset.rv) {
+      case "track": track = !track; $("rvTrack").textContent = track ? "✎ Tắt theo dõi thay đổi" : "✎ Bật theo dõi thay đổi"; toast(track ? "Đang ghi lại thay đổi (chữ thêm màu xanh, chữ xóa gạch đỏ)" : "Đã tắt theo dõi thay đổi"); break;
+      case "next": { const all = doc.querySelectorAll("ins.tc,del.tc"); if (!all.length) return toast("Không có thay đổi nào"); tcIdx = (tcIdx + 1) % all.length; const x = all[tcIdx]; x.scrollIntoView({ block: "center" }); placeCaret(x); toast(`Thay đổi ${tcIdx + 1}/${all.length}: ${x.tagName === "INS" ? "thêm" : "xóa"} bởi ${x.dataset.au || "?"}`); break; }
+      case "acceptHere": case "rejectHere": { const x = changeAt(); if (!x) return toast("Đặt con trỏ vào chữ được đánh dấu thay đổi"); op(() => { const acc = b.dataset.rv === "acceptHere"; if ((x.tagName === "INS") === acc) unwrap(x); else x.remove(); }); break; }
+      case "acceptAll": case "rejectAll": { const acc = b.dataset.rv === "acceptAll"; const n = doc.querySelectorAll("ins.tc,del.tc").length; if (!n) return toast("Không có thay đổi nào"); op(() => doc.querySelectorAll("ins.tc,del.tc").forEach(x => { if ((x.tagName === "INS") === acc) unwrap(x); else x.remove(); })); toast((acc ? "Đã chấp nhận " : "Đã từ chối ") + n + " thay đổi"); break; }
+      case "comment": addComment(); break;
+      case "comments": listComments(); break;
+      case "note": { const t = await promptDlg("Chú thích cuối trang", "Nội dung chú thích:", "", ""); if (!t) return; restoreSel(); const r = curRange(); op(() => { const sp = Word.newNote(t); const rr = r ? r.cloneRange() : null; if (rr) { rr.collapse(false); rr.insertNode(sp); } else doc.lastElementChild.appendChild(sp); Word.renumberNotes(doc); }); break; }
+      case "toc": { restoreSel(); const bl = selBlocks(); op(() => { let at = bl[0]; while (at && at.parentElement !== doc) at = at.parentElement; const t = Word.buildToc(doc); if (at) at.before(t); else doc.prepend(t); }); toast("Đã chèn mục lục – Word sẽ tự điền số trang khi mở"); break; }
+      case "tocUpd": { const t = doc.querySelector(".toc"); if (!t) return toast("Chưa có mục lục"); op(() => t.replaceWith(Word.buildToc(doc))); toast("Đã cập nhật mục lục"); break; }
+      case "author": { const n = await promptDlg("Tên người sửa", "Tên hiện trong theo dõi thay đổi và ghi chú:", Word.author); if (n) { Word.author = n.trim(); try { localStorage.setItem("svbAuthor", Word.author); } catch (er) { } } break; }
+    }
+  });
+  async function addComment() {
+    restoreSel(); const r = curRange();
+    if (!r || r.collapsed) return toast("Hãy bôi đen đoạn chữ cần ghi chú");
+    const range = r.cloneRange();
+    const t = await promptDlg("Thêm ghi chú", "Nội dung ghi chú:", "", "");
+    if (!t) return;
+    op(() => {
+      const id = Word.newComment(t);
+      const mk = (cls, txt) => { const e = document.createElement("span"); e.className = cls; e.contentEditable = "false"; e.dataset.cid = id; if (txt) e.textContent = txt; return e; };
+      const end = range.cloneRange(); end.collapse(false); end.insertNode(mk("cmt", "💬")); end.insertNode(mk("cme"));
+      const st = range.cloneRange(); st.collapse(true); st.insertNode(mk("cms"));
+    });
+  }
+  async function commentDlg(cid) {
+    const c = Word.ctx().comments.get(cid); if (!c) return;
+    const r = await formDlg("Ghi chú", body => {
+      const ta = h("textarea", { value: c.text || "" }); ta.style.height = "120px";
+      body.append(h("div", { style: "color:#667;font-size:13px" }, (c.author || "?") + (c.date ? " · " + c.date.slice(0, 10).split("-").reverse().join("/") : "")), ta);
+      return () => ({ text: ta.value });
+    }, "Lưu", [{ t: "🗑 Xóa ghi chú", v: "del" }]);
+    if (!r) return;
+    const ctx = Word.ctx();
+    if (r._btn === "del") { op(() => doc.querySelectorAll(`[data-cid="${cid}"]`).forEach(x => x.remove())); ctx.comments.delete(cid); ctx.commentsDirty = true; return; }
+    if (r.text !== c.text) { c.text = r.text; c.edited = true; ctx.commentsDirty = true; setDirty(true); }
+  }
+  async function listComments() {
+    const ctx = Word.ctx(), ids = Array.from(new Set(Array.from(doc.querySelectorAll(".cmt")).map(x => x.dataset.cid)));
+    if (!ids.length) return toast("Văn bản chưa có ghi chú");
+    await formDlg("Tất cả ghi chú (" + ids.length + ")", body => {
+      const list = h("div", { className: "list" });
+      ids.forEach(id => { const c = ctx.comments.get(id) || {}; list.appendChild(h("div", { on: { click: () => { $("dlg").classList.remove("show"); const x = doc.querySelector(`.cmt[data-cid="${id}"]`); if (x) { x.scrollIntoView({ block: "center" }); commentDlg(id); } } } }, h("b", null, (c.author || "?") + ": "), c.text || "")); });
+      body.append(list); return null;
+    }, false);
+  }
+  async function noteDlg(sp) {
+    const ctx = Word.ctx(), id = sp.dataset.fid, n = ctx.notes.get(id) || { text: "" };
+    const r = await formDlg("Chú thích cuối trang " + sp.textContent, body => { const ta = h("textarea", { value: n.text || "" }); ta.style.height = "120px"; body.append(ta); return () => ({ text: ta.value }); }, "Lưu", [{ t: "🗑 Xóa", v: "del" }]);
+    if (!r) return;
+    if (r._btn === "del") { op(() => { sp.remove(); Word.renumberNotes(doc); }); return; }
+    n.text = r.text; n.edited = true; ctx.notes.set(id, n); ctx.notesDirty = true; Word.renumberNotes(doc); setDirty(true);
+  }
+
+  // ------------------------------------------------------------------ bảng nâng cao
+  let cellPick = false;
+  function grid(t) {
+    const rows = Array.from(t.rows), occ = [];
+    rows.forEach((tr, r) => { occ[r] = occ[r] || []; let c = 0; for (const td of tr.cells) { while (occ[r][c]) c++; const cs = td.colSpan || 1, rs = td.rowSpan || 1; for (let i = 0; i < rs && r + i < rows.length; i++) { occ[r + i] = occ[r + i] || []; for (let j = 0; j < cs; j++) occ[r + i][c + j] = { td, r0: r, c0: c }; } c += cs; } });
+    return occ;
+  }
+  function posOf(occ, td) { for (let r = 0; r < occ.length; r++) for (let c = 0; c < (occ[r] || []).length; c++) if (occ[r][c] && occ[r][c].td === td) return { r, c }; return null; }
+  function selectedCells() {
+    const picked = Array.from(doc.querySelectorAll("td.csel,th.csel"));
+    if (picked.length) return picked;
+    const r = curRange(); if (!r || r.collapsed) return [];
+    return Array.from(doc.querySelectorAll("td,th")).filter(td => r.intersectsNode(td));
+  }
+  function mergeCells() {
+    const cells = selectedCells();
+    if (cells.length < 2) { cellPick = true; toast("Chạm vào các ô cần gộp (ô được tô xanh), rồi mở Bảng → Gộp lần nữa", 4000); return; }
+    const t = cells[0].closest("table"); if (cells.some(c => c.closest("table") !== t)) { toast("Các ô phải cùng một bảng"); return; }
+    const occ = grid(t); let r1 = 1e9, c1 = 1e9, r2 = -1, c2 = -1;
+    for (const td of cells) { const p = posOf(occ, td); if (!p) continue; r1 = Math.min(r1, p.r); c1 = Math.min(c1, p.c); r2 = Math.max(r2, p.r + (td.rowSpan || 1) - 1); c2 = Math.max(c2, p.c + (td.colSpan || 1) - 1); }
+    op(() => {
+      const master = occ[r1][c1].td, seen = new Set([master]);
+      for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) {
+        const o = occ[r] && occ[r][c]; if (!o || seen.has(o.td)) continue; seen.add(o.td);
+        for (const ch of Array.from(o.td.childNodes)) if (ch.textContent.trim() || (ch.querySelector && ch.querySelector("img"))) master.appendChild(ch);
+        o.td.remove();
+      }
+      master.colSpan = c2 - c1 + 1; master.rowSpan = r2 - r1 + 1;
+      t.querySelectorAll("tr").forEach(tr => { if (!tr.cells.length) { /* hàng trống do gộp dọc */ } });
+    });
+    cellPick = false; doc.querySelectorAll(".csel").forEach(x => x.classList.remove("csel"));
+    toast("Đã gộp ô");
+  }
+  function splitCell(td) {
+    const cs = td.colSpan || 1, rs = td.rowSpan || 1;
+    if (cs === 1 && rs === 1) { toast("Ô này chưa được gộp"); return; }
+    const t = td.closest("table"), occ = grid(t), p = posOf(occ, td), rows = Array.from(t.rows);
+    td.colSpan = 1; td.rowSpan = 1;
+    for (let i = 1; i < cs; i++) td.after(newCell());
+    for (let r = p.r + 1; r < p.r + rs; r++) {
+      const tr = rows[r]; if (!tr) continue;
+      let ref = null; for (const c of tr.cells) { const q = posOf(occ, c); if (q && q.c > p.c) { ref = c; break; } }
+      for (let i = 0; i < cs; i++) { const n = newCell(); ref ? ref.before(n) : tr.appendChild(n); }
+    }
+  }
+  async function shadeCells() {
+    let cells = selectedCells(); if (!cells.length) { const c = curCellEl(); if (c) cells = [c]; }
+    if (!cells.length) return toast("Đặt con trỏ trong ô hoặc chọn ô cần tô");
+    const r = await formDlg("Tô màu ô", body => { const c = chips(COLORS, null); const inp = h("input", { type: "color", value: "#ffff00", style: "height:44px" }); body.append(c, h("label", null, "Hoặc chọn màu khác"), inp); let custom = false; inp.addEventListener("input", () => custom = true); return () => ({ v: custom ? inp.value : c.value() }); });
+    if (!r || r.v === null) return;
+    op(() => cells.forEach(td => td.style.backgroundColor = r.v || ""));
+    doc.querySelectorAll(".csel").forEach(x => x.classList.remove("csel")); cellPick = false;
+  }
+  function ensureCols(t) {
+    const occ = grid(t), n = Math.max(...occ.map(r => r.length));
+    let cg = t.querySelector(":scope > colgroup");
+    if (cg && cg.children.length === n) return Array.from(cg.children);
+    const tw = t.getBoundingClientRect().width || 1;
+    let ws = new Array(n).fill(100 / n);
+    const r0 = occ[0] || [];
+    if (r0.length === n && r0.every(o => o && (o.td.colSpan || 1) === 1)) ws = r0.map(o => o.td.getBoundingClientRect().width / tw * 100);
+    if (cg) cg.remove();
+    cg = document.createElement("colgroup"); ws.forEach(w => { const c = document.createElement("col"); c.style.width = w.toFixed(2) + "%"; cg.appendChild(c); });
+    t.prepend(cg); delete t.dataset.w;
+    return Array.from(cg.children);
+  }
+  function evenCols(t) { const cols = ensureCols(t); cols.forEach(c => c.style.width = (100 / cols.length).toFixed(3) + "%"); }
+  function tableAdv(a, t, td) {
+    switch (a) {
+      case "split": splitCell(td); break;
+      case "vtop": case "vmid": case "vbot": { let cells = selectedCells(); if (!cells.length) cells = [td]; cells.forEach(c => c.style.verticalAlign = a === "vtop" ? "" : a === "vmid" ? "middle" : "bottom"); break; }
+      case "wider": case "narrower": {
+        const cols = ensureCols(t), p = posOf(grid(t), td); if (!p) break;
+        const ws = cols.map(c => parseFloat(c.style.width) || 100 / cols.length), d = a === "wider" ? 5 : -5;
+        if (ws[p.c] + d < 3 || cols.length < 2) break;
+        ws[p.c] += d; const others = ws.reduce((s, w, i) => i === p.c ? s : s + w, 0);
+        ws.forEach((w, i) => { if (i !== p.c) ws[i] = w - d * w / others; });
+        cols.forEach((c, i) => c.style.width = ws[i].toFixed(2) + "%"); delete t.dataset.w;
+        break;
+      }
+      case "even": evenCols(t); break;
+      case "cellBorder": { let cells = selectedCells(); if (!cells.length) cells = [td]; const v = td.dataset.cb === "1" ? "0" : td.dataset.cb === "0" ? null : "1"; cells.forEach(c => { if (v === null) delete c.dataset.cb; else c.dataset.cb = v; }); toast(v === "1" ? "Ô có viền" : v === "0" ? "Ô không viền" : "Ô theo viền của bảng"); break; }
+      case "center": { const on = t.style.marginLeft !== "auto"; t.style.marginLeft = t.style.marginRight = on ? "auto" : ""; if (on && (parseFloat(t.style.width) || 100) >= 100) t.style.width = "90%"; break; }
+    }
+    doc.querySelectorAll(".csel").forEach(x => x.classList.remove("csel")); cellPick = false;
+  }
+
   // menu Bảng
   function curCellEl() { const r = curRange(); if (!r) return null; let n = r.startContainer; if (n.nodeType === 3) n = n.parentNode; return n.closest ? n.closest("td,th") : null; }
   function newCell() { const td = document.createElement("td"); td.appendChild(Object.assign(document.createElement("p"), { innerHTML: "<br>" })); return td; }
-  function fixCols(t) {
-    const cg = t.querySelector(":scope > colgroup");
-    if (cg) cg.remove();
-    delete t.dataset.w;
-  }
+  function fixCols(t) { evenCols(t); }
   $("mTable").addEventListener("click", async e => {
     const b = e.target.closest("button"); if (!b) return; closeMenus();
     const a = b.dataset.tb;
@@ -519,7 +848,9 @@
       });
       return;
     }
-    const td = curCellEl(); if (!td) return toast("Hãy đặt con trỏ vào trong bảng");
+    if (a === "merge") { mergeCells(); return; }
+    if (a === "shade") { shadeCells(); return; }
+    const td = curCellEl() || doc.querySelector("td.csel"); if (!td) return toast("Hãy đặt con trỏ vào trong bảng");
     const tr = td.parentElement, t = td.closest("table"), idx = td.cellIndex;
     op(() => {
       switch (a) {
@@ -529,12 +860,32 @@
         case "delCol": for (const row of Array.from(t.rows)) { const c = row.cells[Math.min(idx, row.cells.length - 1)]; if (c) c.remove(); } fixCols(t); if (!t.querySelector("td,th")) t.remove(); break;
         case "border": t.dataset.b = t.dataset.b === "1" ? "0" : "1"; t.querySelectorAll("td[data-cb],th[data-cb]").forEach(c => delete c.dataset.cb); break;
         case "delTable": t.remove(); break;
+        default: tableAdv(a, t, td); break;
       }
     });
   });
+  let pageMode = false;
   function setWZoom(z) {
-    wZoom = Math.max(0.5, Math.min(2.5, z));
-    const s = $("wScale"); s.style.transform = wZoom === 1 ? "" : `scale(${wZoom})`; s.style.width = (100 / wZoom) + "%";
+    wZoom = Math.max(0.4, Math.min(3, z));
+    const s = $("wScale"), wrap = $("wWrap"), c = Word.ctx();
+    s.style.transform = ""; wrap.classList.toggle("page", pageMode);
+    const boxes = [doc, $("hdrBox"), $("ftrBox")];
+    if (pageMode && c) {
+      const S = c.sect, pw = S.w / 15, avail = (wrap.clientWidth || innerWidth) - 12;
+      const zz = avail / pw * wZoom;
+      s.style.zoom = zz; s.style.width = pw + "px";
+      s.style.marginLeft = Math.max(0, (avail - pw * zz) / 2 / zz) + "px";
+      const L = S.left / 15 + "px", R = S.right / 15 + "px";
+      doc.style.padding = `${Math.max(12, (S.top - S.header) / 15)}px ${R} 0 ${L}`;
+      doc.style.setProperty("--mb", Math.max(20, (S.bottom - S.footer) / 15) + "px");
+      doc.style.minHeight = (S.h / 15 - (S.top + S.bottom) / 15) + "px";
+      $("hdrBox").style.padding = `${S.header / 15}px ${R} 6px ${L}`;
+      $("ftrBox").style.padding = `6px ${R} ${S.footer / 15}px ${L}`;
+    } else {
+      s.style.zoom = wZoom === 1 ? "" : wZoom; s.style.width = ""; s.style.marginLeft = "";
+      boxes.forEach(b => { b.style.padding = ""; b.style.minHeight = ""; });
+    }
+    updateStatus();
   }
   $("wZoomIn").addEventListener("click", () => setWZoom(wZoom + 0.15));
   $("wZoomOut").addEventListener("click", () => setWZoom(wZoom - 0.15));
@@ -556,7 +907,209 @@
   }
 
   // ================================================================ EXCEL
+  // ================================================================ EXCEL nâng cao
+  const xIn = $("xInput");
+  // gợi ý hàm khi gõ công thức
+  function showSuggest() {
+    const box = $("xSuggest"), v = xIn.value, pos = xIn.selectionStart || v.length;
+    if (v[0] !== "=") { box.classList.add("hidden"); return; }
+    const before = v.slice(0, pos), m = before.match(/([A-Za-z][A-Za-z0-9.]*)$/);
+    box.innerHTML = "";
+    if (m && m[1].length >= 1 && !/[A-Z]+\d+$/i.test(m[1])) {
+      const q = m[1].toUpperCase(), list = Formula.names.filter(n => n.startsWith(q)).slice(0, 8);
+      list.forEach(n => box.appendChild(h("button", { on: { mousedown: e => e.preventDefault(), click: () => { const a = before.slice(0, before.length - m[1].length) + n + "(", rest = v.slice(pos); xIn.value = a + rest; xIn.focus(); xIn.setSelectionRange(a.length, a.length); showSuggest(); } } }, h("b", null, n), h("span", null, Formula.hint(n)))));
+    } else {
+      // đang ở trong hàm nào → hiện cú pháp
+      let depth = 0, fn = null;
+      for (let i = before.length - 1; i >= 0; i--) { const ch = before[i]; if (ch === ")") depth++; else if (ch === "(") { if (depth === 0) { const mm = before.slice(0, i).match(/([A-Za-z][A-Za-z0-9.]*)$/); fn = mm && mm[1].toUpperCase(); break; } depth--; } }
+      if (fn) box.appendChild(h("button", { on: { mousedown: e => e.preventDefault() } }, h("b", null, fn), h("span", null, Formula.hint(fn) + " – chạm ô trên bảng để chèn địa chỉ")));
+    }
+    box.classList.toggle("hidden", !box.childNodes.length);
+  }
+  xIn.addEventListener("input", showSuggest);
+  xIn.addEventListener("click", showSuggest);
+  xIn.addEventListener("blur", () => setTimeout(() => $("xSuggest").classList.add("hidden"), 150));
+  // đang gõ công thức: chạm ô → chèn địa chỉ ô (giữ bàn phím)
+  let refStart = null;
+  $("xGrid").addEventListener("pointerdown", e => {
+    if (document.activeElement !== xIn || xIn.value[0] !== "=") return;
+    const td = e.target.closest("td[data-r]"); if (!td) return;
+    e.preventDefault(); e.stopPropagation();
+    const addr = Excel.addrOf(+td.dataset.r, +td.dataset.c);
+    const v = xIn.value, p = xIn.selectionStart || v.length, before = v.slice(0, p);
+    let ins = addr;
+    // chạm lần 2 ngay sau địa chỉ vừa chèn → thành vùng A1:B5
+    if (refStart && before.endsWith(refStart)) { ins = refStart + ":" + addr; xIn.value = before.slice(0, before.length - refStart.length) + ins + v.slice(p); refStart = null; }
+    else { xIn.value = before + ins + v.slice(p); refStart = addr; }
+    const np = xIn.value.length - v.slice(p).length; xIn.setSelectionRange(np, np);
+    const stop = ev => { ev.stopImmediatePropagation(); ev.preventDefault(); };
+    $("xGrid").addEventListener("click", stop, { capture: true, once: true });
+    showSuggest();
+  }, true);
+  xIn.addEventListener("keydown", () => { refStart = null; });
+  $("xFx").addEventListener("click", async () => {
+    const r = await formDlg("Chèn hàm", body => {
+      const q = h("input", { placeholder: "Tìm hàm (vd: SUM, VLOOKUP, ngày…)" });
+      const list = h("div", { className: "list" });
+      let pick = null;
+      const draw = () => { list.innerHTML = ""; const k = q.value.trim().toLowerCase(); Formula.names.filter(n => !k || n.toLowerCase().includes(k) || Formula.hint(n).toLowerCase().includes(k)).forEach(n => list.appendChild(h("div", { on: { click: () => { pick = n; $("dlg").querySelector(".primary").click(); } } }, h("b", null, n), " ", h("span", { style: "color:#778;font-size:12px" }, Formula.hint(n))))); };
+      q.addEventListener("input", draw); draw();
+      body.append(q, list);
+      return () => pick;
+    }, "Chọn");
+    if (!r) return;
+    const v = xIn.value; xIn.value = (v && v[0] === "=" ? v : "=") + r + "("; xIn.focus(); showSuggest();
+  });
+
+  Excel.mount($("xGrid"), $("xWrap"), () => {}, () => {}, col => filterDlg(col));
+  // định dạng ô đầy đủ
+  $("xFmt").addEventListener("click", async () => {
+    const f = Excel.getFmt();
+    const argb = c => c && c.argb ? "#" + c.argb.slice(-6) : null;
+    const r = await formDlg("Định dạng ô", body => {
+      const fonts = ["Calibri", "Arial", "Times New Roman", "Tahoma", "Verdana", "Cambria", "Courier New", "Segoe UI"];
+      const fn = h("select"); fonts.concat(f.font.name && !fonts.includes(f.font.name) ? [f.font.name] : []).forEach(n => fn.appendChild(h("option", { value: n, textContent: n, selected: n === (f.font.name || "Calibri") })));
+      const sz = h("input", { type: "number", value: f.font.size || 11, step: "0.5" });
+      const cb = (t, on) => { const i = h("input", { type: "checkbox", checked: !!on }); return [h("label", { style: "display:inline-flex;gap:4px;margin-right:12px" }, i, t), i]; };
+      const [lb, B] = cb("Đậm", f.font.bold), [li, I] = cb("Nghiêng", f.font.italic), [lu, U] = cb("Gạch chân", f.font.underline), [ls, S] = cb("Gạch ngang", f.font.strike), [lw, WR] = cb("Xuống dòng trong ô", f.alignment.wrapText);
+      const fc = h("input", { type: "color", value: argb(f.font.color) || "#000000", style: "height:40px" });
+      const ha = chips([["", "Chung"], ["left", "Trái"], ["center", "Giữa"], ["right", "Phải"], ["justify", "Đều"]], f.alignment.horizontal || "");
+      const va = chips([["top", "Trên"], ["middle", "Giữa"], ["bottom", "Dưới"]], f.alignment.vertical === "center" ? "middle" : f.alignment.vertical || "bottom");
+      const rot = chips([["0", "Ngang"], ["45", "Nghiêng 45°"], ["90", "Dọc lên"], ["-90", "Dọc xuống"], ["vertical", "Chồng dọc"]], String(f.alignment.textRotation || 0));
+      const ind = h("input", { type: "number", min: 0, max: 15, value: f.alignment.indent || 0 });
+      const bp = chips([["", "Giữ nguyên"], ["all", "Tất cả"], ["outer", "Viền ngoài"], ["inner", "Bên trong"], ["top", "Trên"], ["bottom", "Dưới"], ["left", "Trái"], ["right", "Phải"], ["none", "Bỏ viền"]], "");
+      const bs = chips([["thin", "Mảnh"], ["medium", "Vừa"], ["thick", "Dày"], ["double", "Đôi"], ["dashed", "Nét đứt"], ["dotted", "Chấm"]], "thin");
+      const bc = h("input", { type: "color", value: "#000000", style: "height:40px" });
+      const curFill = f.fill && f.fill.fgColor ? argb(f.fill.fgColor) : null;
+      const fl = chips([["keep", "Giữ nguyên"]].concat(COLORS.map(([v, t]) => [v, t])), "keep");
+      const flc = h("input", { type: "color", value: curFill || "#ffff00", style: "height:40px" }); let flCustom = false; flc.addEventListener("input", () => flCustom = true);
+      const nf = chips([["General", "Chung"], ["#,##0", "1.234"], ["#,##0.00", "1.234,56"], ["0%", "%"], ["0.00%", "%,00"], ["dd/mm/yyyy", "Ngày"], ["dd/mm/yyyy hh:mm", "Ngày giờ"], ["hh:mm", "Giờ"], ['#,##0 "đ"', "Tiền đ"], ["@", "Văn bản"]], f.numFmt);
+      const nfc = h("input", { value: f.numFmt, placeholder: "Mã định dạng tùy chỉnh" });
+      nf.addEventListener("click", () => { nfc.value = nf.value(); });
+      body.append(
+        h("label", null, "Phông chữ"), h("div", { className: "row" }, fn, sz), h("div", { style: "margin-top:6px" }, lb, li, lu, ls), h("label", null, "Màu chữ"), fc,
+        h("label", null, "Căn ngang"), ha, h("label", null, "Căn dọc"), va, h("div", { style: "margin-top:6px" }, lw), h("label", null, "Hướng chữ"), rot, h("label", null, "Thụt lề"), ind,
+        h("label", null, "Kẻ viền"), bp, bs, bc,
+        h("label", null, "Màu nền ô"), fl, flc,
+        h("label", null, "Định dạng số"), nf, nfc);
+      return () => {
+        const out = {
+          font: { name: fn.value, size: +sz.value || 11, bold: B.checked, italic: I.checked, underline: U.checked, strike: S.checked, color: { argb: "FF" + fc.value.slice(1).toUpperCase() } },
+          alignment: { horizontal: ha.value() || undefined, vertical: va.value(), wrapText: WR.checked, indent: +ind.value || undefined, textRotation: rot.value() === "vertical" ? "vertical" : (+rot.value() || undefined) }
+        };
+        if (bp.value()) out.border = { preset: bp.value(), style: bp.value() === "none" ? "none" : bs.value(), color: bc.value };
+        if (flCustom) out.fill = flc.value; else if (fl.value() !== "keep") out.fill = fl.value();
+        if (nfc.value !== f.numFmt) out.numFmt = nfc.value || "General";
+        return out;
+      };
+    });
+    if (r) Excel.applyFmt(r);
+  });
+  // lọc
+  $("xFilter").addEventListener("click", () => {
+    const m = Excel.startFilter();
+    if (m === "off") toast("Đã tắt lọc, hiện lại tất cả dòng");
+    else if (m) toast(m, 3000);
+    else toast("Đã bật lọc – chạm nút ▾ ở dòng tiêu đề để lọc theo cột");
+  });
+  async function filterDlg(col) {
+    const vals = Excel.filterValues(col), F_ = Excel.filt, cur_ = F_.sel.get(col);
+    const r = await formDlg("Lọc cột " + Formula.colName(col), body => {
+      const q = h("input", { placeholder: "Tìm giá trị…" });
+      const list = h("div", { className: "list" }), boxes = [];
+      vals.forEach(([v, n]) => { const c = h("input", { type: "checkbox", checked: !cur_ || cur_.has(v) }); boxes.push([v, c]); list.appendChild(h("div", null, h("label", { style: "display:flex;gap:8px;align-items:center;margin:0" }, c, (v === "" ? "(Trống)" : v), h("span", { style: "margin-left:auto;color:#889" }, n)))); });
+      q.addEventListener("input", () => { const k = q.value.toLowerCase(); Array.from(list.children).forEach((d, i) => { d.style.display = !k || boxes[i][0].toLowerCase().includes(k) ? "" : "none"; }); });
+      const all = h("button", { textContent: "Chọn tất cả", on: { click: () => boxes.forEach(([, c], i) => { if (list.children[i].style.display !== "none") c.checked = true; }) } });
+      const none = h("button", { textContent: "Bỏ chọn hết", on: { click: () => boxes.forEach(([, c], i) => { if (list.children[i].style.display !== "none") c.checked = false; }) } });
+      body.append(q, h("div", { className: "chips" }, all, none), list);
+      return () => { const sel = new Set(boxes.filter(([, c]) => c.checked).map(([v]) => v)); return { sel: sel.size === boxes.length ? null : sel }; };
+    }, "Lọc", [{ t: "A→Z", v: "asc" }, { t: "Z→A", v: "desc" }]);
+    if (!r) return;
+    if (r._btn) { const m = Excel.sortRange(col, r._btn === "desc"); if (m) toast(m); return; }
+    const n = Excel.setFilter(col, r.sel);
+    toast("Đang hiện " + n + " dòng");
+  }
+  // biểu đồ
+  $("xChart").addEventListener("click", async () => {
+    const data = Excel.chartData();
+    if (!data) return toast("Chọn vùng dữ liệu (Dữ liệu → Chọn vùng): dòng đầu là tên cột, cột đầu là nhãn", 4000);
+    let type = "column", title = "", svgText = "";
+    const W = 640, H = 400;
+    const r = await formDlg("Biểu đồ", body => {
+      const tp = chips([["column", "Cột"], ["bar", "Thanh ngang"], ["line", "Đường"], ["pie", "Tròn"]], "column");
+      const ti = h("input", { placeholder: "Tiêu đề biểu đồ" });
+      const box = h("div", { className: "chartbox" });
+      const draw = () => { type = tp.value(); title = ti.value; svgText = Chart.svg(type, data, title, W, H); box.innerHTML = svgText; };
+      tp.addEventListener("click", draw); ti.addEventListener("input", draw); draw();
+      body.append(tp, ti, box);
+      return () => "insert";
+    }, "Chèn vào trang tính", [{ t: "💾 Lưu ảnh", v: "png" }]);
+    if (!r) return;
+    const png = await Chart.toPng(svgText, W, H);
+    if (r === "insert") { Excel.addImage(png, W * 0.75, H * 0.75); toast("Đã chèn biểu đồ (dạng ảnh) vào trang tính"); }
+    else deliverFile((title || "BieuDo") + ".png", png, "image/png");
+  });
+  async function deliverFile(name, bytes, mime) {
+    const b64 = u8ToB64(bytes);
+    if (AND) { savingAs = { fmt: "__extra" }; AND.saveAs(name, mime, b64); }
+    else if (IOS) window.webkit.messageHandlers.svb.postMessage({ act: "save", name, mime, b64 });
+    else webDeliver(name, bytes, mime, false);
+  }
+  // định dạng có điều kiện
+  async function cfDlg() {
+    const r = await formDlg("Định dạng có điều kiện – vùng " + Excel.selRef(), body => {
+      const kind = h("select");
+      [["gt", "Giá trị lớn hơn…"], ["lt", "Giá trị nhỏ hơn…"], ["eq", "Giá trị bằng…"], ["between", "Giá trị nằm giữa…"], ["text", "Ô có chứa chữ…"], ["dup", "Giá trị bị trùng lặp"], ["top", "N giá trị lớn nhất"], ["bottom", "N giá trị nhỏ nhất"], ["above", "Trên trung bình"], ["scale", "Thang màu đỏ → vàng → xanh"]].forEach(([v, t]) => kind.appendChild(h("option", { value: v, textContent: t })));
+      const a = h("input", { placeholder: "Giá trị" }), b = h("input", { placeholder: "đến giá trị" });
+      const fill = chips(COLORS.slice(1), "#FFFF00"), font = chips([["", "Giữ màu chữ"], ["#C00000", "Chữ đỏ"], ["#006100", "Chữ xanh lá"], ["#0000FF", "Chữ xanh dương"]], "");
+      const [lb, bold] = (() => { const i = h("input", { type: "checkbox" }); return [h("label", { style: "display:inline-flex;gap:6px" }, i, "Chữ đậm"), i]; })();
+      const upd = () => { const k = kind.value; a.style.display = /dup|above|scale/.test(k) ? "none" : ""; b.style.display = k === "between" ? "" : "none"; a.placeholder = /top|bottom/.test(k) ? "Số lượng N (vd 10)" : k === "text" ? "Chữ cần tìm" : "Giá trị"; };
+      kind.addEventListener("change", upd); upd();
+      body.append(h("label", null, "Điều kiện"), kind, a, b, h("label", null, "Tô màu nền"), fill, h("label", null, "Màu chữ"), font, lb);
+      return () => ({ kind: kind.value, a: a.value, b: b.value, fill: fill.value(), font: font.value(), bold: bold.checked });
+    }, "Áp dụng", [{ t: "Xóa hết của trang", v: "clearAll" }]);
+    if (!r) return;
+    if (r._btn === "clearAll") { Excel.clearCF(true); toast("Đã xóa toàn bộ định dạng có điều kiện"); return; }
+    Excel.addCF(r); toast("Đã áp dụng định dạng có điều kiện");
+  }
+  async function errorsDlg() {
+    const list = Excel.formulaErrors();
+    if (!list.length) return toast("Không thấy lỗi công thức nào ✔");
+    await formDlg("Lỗi công thức (" + list.length + ")", body => {
+      const box = h("div", { className: "list" });
+      list.slice(0, 300).forEach(x => box.appendChild(h("div", { on: { click: () => { $("dlg").classList.remove("show"); const s = Excel.wb.getWorksheet(x.sheet); if (s !== Excel.ws) { Excel.showSheet(s); drawSheetTabs(); } Excel.select(x.r, x.c); } } },
+        h("b", null, x.sheet + "!" + x.addr + " "), h("span", { style: "color:#c00" }, x.err || ("hàm chưa hỗ trợ: " + x.unknown.join(", "))), h("div", { style: "color:#667;font-size:12px" }, "=" + x.f))));
+      body.append(h("div", { style: "font-size:13px;color:#556" }, "Chạm vào dòng để đến ô lỗi. Hàm chưa hỗ trợ vẫn giữ kết quả cũ và Excel sẽ tự tính lại khi mở."), box);
+      return null;
+    }, false);
+  }
+  $("mView").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return; closeMenus();
+    const v = b.dataset.vw;
+    if (v === "hideRows") Excel.hide("rows"); else if (v === "hideCols") Excel.hide("cols"); else if (v === "unhide") Excel.hide("all");
+    else { Excel.freeze(v); toast(v === "none" ? "Đã bỏ cố định" : "Đã cố định – cuộn thử để xem"); }
+  });
+  async function excelPageDlg() {
+    const P = Excel.getPage();
+    const r = await formDlg("Thiết lập trang in", body => {
+      const ori = chips([["portrait", "Dọc"], ["landscape", "Ngang"]], P.orientation);
+      const pap = chips([["9", "A4"], ["8", "A3"], ["11", "A5"], ["1", "Letter"]], String(P.paperSize));
+      const cm = v => (v * 2.54).toFixed(1);
+      const inp = v => h("input", { type: "number", step: "0.1", value: cm(v) });
+      const T = inp(P.margins.top), B = inp(P.margins.bottom), L = inp(P.margins.left), R = inp(P.margins.right);
+      const ck = (t, on) => { const i = h("input", { type: "checkbox", checked: on }); return [h("label", { style: "display:flex;gap:6px" }, i, t), i]; };
+      const [lf, fit] = ck("Thu nhỏ vừa 1 trang theo chiều ngang", P.fitToWidth), [lg, grid] = ck("In đường lưới ô", P.grid);
+      const area = chips([["", "Toàn bộ trang tính"], [Excel.selRef(), "Vùng đang chọn (" + Excel.selRef() + ")"]], P.printArea ? P.printArea : "");
+      const tt = h("input", { value: P.titles, placeholder: "Dòng tiêu đề lặp lại mỗi trang, vd 1:1 hoặc 1:2" });
+      body.append(h("label", null, "Hướng giấy"), ori, h("label", null, "Khổ giấy"), pap, h("label", null, "Lề (cm)"), h("div", { className: "row" }, h("div", null, "Trên", T), h("div", null, "Dưới", B)), h("div", { className: "row" }, h("div", null, "Trái", L), h("div", null, "Phải", R)), lf, lg, h("label", null, "Vùng in"), area, h("label", null, "Lặp tiêu đề"), tt);
+      return () => ({ orientation: ori.value(), paperSize: +pap.value(), fitToWidth: fit.checked, grid: grid.checked, margins: { top: +T.value / 2.54, bottom: +B.value / 2.54, left: +L.value / 2.54, right: +R.value / 2.54 }, printArea: area.value(), titles: tt.value.trim() ? "$" + tt.value.trim().replace(/\$/g, "").replace(":", ":$") : "" });
+    }, "Lưu", [{ t: "🖨 In ngay", v: "print" }]);
+    if (!r) return;
+    if (r._btn === "print") { doPrint(); return; }
+    Excel.setPage(r); setDirty(true); toast("Đã lưu thiết lập trang in");
+  }
   Excel.mount($("xGrid"), $("xWrap"), () => { setDirty(true); updateStatus(); }, (mode) => {
+    $("xSuggest").classList.add("hidden");
     const c = Excel.cur;
     $("xAddr").textContent = Formula.colName(c.c) + c.r;
     if (mode === "edit") { $("xInput").focus(); return; }
@@ -614,6 +1167,12 @@
       case "paste": { let t = ""; try { if (AND) t = AND.paste(); else if (navigator.clipboard) t = await navigator.clipboard.readText(); } catch (er) { } msg = Excel.pasteAt(t); break; }
       case "newSheet": Excel.addSheet(); drawSheetTabs(); break;
       case "renameSheet": { const n = await promptDlg("Đổi tên trang tính", "", Excel.ws.name); if (n) { Excel.renameSheet(n); drawSheetTabs(); } break; }
+      case "fillDown": msg = Excel.fillSeries("down", false); break;
+      case "fillRight": msg = Excel.fillSeries("right", false); break;
+      case "series": msg = Excel.fillSeries(Excel.selBox()[2] > Excel.selBox()[0] ? "down" : "right", true); break;
+      case "cf": cfDlg(); break;
+      case "cfClear": Excel.clearCF(false); toast("Đã xóa định dạng có điều kiện trong vùng chọn"); break;
+      case "errors": errorsDlg(); break;
       case "delSheet": if (await confirmDlg("Xóa trang tính", "Xóa trang \"" + Excel.ws.name + "\"? Không hoàn tác được.", "Xóa")) { msg = Excel.delSheet(); drawSheetTabs(); } break;
     }
     if (msg) toast(msg, 3500);
@@ -659,6 +1218,7 @@
       case "quick": openQuick(); break;
       case "copyAll": copyText(cur.kind === "word" ? Word.plainText(doc) : Excel.plainText()); toast("Đã sao chép toàn bộ chữ"); break;
       case "print": doPrint(); break;
+      case "pageSetup": if (cur.kind === "excel") excelPageDlg(); else pageSetup(); break;
       case "info": showInfo(); break;
       case "close": closeFile(); break;
       case "exit": exitApp(); break;
@@ -680,19 +1240,26 @@
     }
   }
   function doPrint() {
-    let area = null;
+    document.querySelectorAll("#printArea,#printCss").forEach(x => x.remove());
+    const st = document.createElement("style"); st.id = "printCss";
     if (cur.kind === "excel") {
-      area = document.createElement("div"); area.id = "printArea";
-      const ws = Excel.ws, t = document.createElement("table"); t.style.cssText = "border-collapse:collapse;font-family:Arial;font-size:10pt";
-      for (let r = 1; r <= ws.rowCount; r++) { const tr = t.insertRow(); for (let c = 1; c <= ws.columnCount; c++) { const td = tr.insertCell(); td.textContent = Excel.textOf(ws.findCell(r, c)); td.style.cssText = "border:1px solid #999;padding:2px 4px"; } }
-      area.appendChild(t);
-      const st = document.createElement("style"); st.id = "printCss"; st.textContent = "@media print{body>*:not(#printArea){display:none!important}#printArea{display:block!important}}#printArea{display:none}";
-      document.head.appendChild(st); document.body.appendChild(area);
+      const P = Excel.printHtml();
+      const area = document.createElement("div"); area.id = "printArea"; area.innerHTML = P.html;
+      if (P.fit) { area.style.width = "100%"; const t = area.firstElementChild; t.style.width = "100%"; }
+      st.textContent = P.page + "@media print{body>*:not(#printArea){display:none!important}#printArea{display:block!important}}";
+      document.body.appendChild(area);
+    } else {
+      const S = Word.ctx() ? Word.ctx().sect : { w: 11906, h: 16838, top: 1134, bottom: 1134, left: 1701, right: 1134 };
+      const mm = t => (t / 56.7).toFixed(1) + "mm";
+      st.textContent = `@page{size:${mm(S.w)} ${mm(S.h)};margin:${mm(S.top)} ${mm(S.right)} ${mm(S.bottom)} ${mm(S.left)}}@media print{#wScale{zoom:1!important;width:auto!important;margin:0!important}.doc{padding:0!important;box-shadow:none!important;min-height:0!important}}`;
     }
-    if (AND && AND.print) AND.print(baseName(cur.name));
-    else if (IOS) window.webkit.messageHandlers.svb.postMessage({ act: "print", name: baseName(cur.name) });
-    else window.print();
-    if (area) setTimeout(() => { area.remove(); const s = $("printCss"); if (s) s.remove(); }, 8000);
+    document.head.appendChild(st);
+    setTimeout(() => {
+      if (AND && AND.print) AND.print(baseName(cur.name));
+      else if (IOS) window.webkit.messageHandlers.svb.postMessage({ act: "print", name: baseName(cur.name) });
+      else window.print();
+    }, 100);
+    toast("Trong hộp thoại in, chọn \"Lưu dưới dạng PDF\" để xuất PDF", 3500);
   }
   async function closeFile() {
     if (dirty && !(await confirmDlg("Chưa lưu", "Đóng file mà không lưu thay đổi?", "Đóng, không lưu"))) return;

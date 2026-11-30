@@ -57,6 +57,7 @@
       <option selected>14</option><option>15</option><option>16</option><option>18</option><option>20</option><option>22</option>
       <option>24</option><option>26</option><option>28</option><option>32</option><option>36</option><option>48</option>
     </select>
+    <select id="wStyle" title="Kiểu đoạn"><option value="">Kiểu…</option></select>
     <button data-cmd="bold" class="tb"><b>B</b></button>
     <button data-cmd="italic" class="tb"><i>I</i></button>
     <button data-cmd="underline" class="tb"><u>U</u></button>
@@ -78,6 +79,8 @@
     <button class="tb drop" data-menu="mFormat">Đoạn ▾</button>
     <button class="tb drop" data-menu="mInsert">Chèn ▾</button>
     <button class="tb drop" data-menu="mTable">Bảng ▾</button>
+    <button class="tb drop" data-menu="mPage">Trang ▾</button>
+    <button class="tb drop" data-menu="mReview">Xem lại ▾</button>
     <button id="wClear" class="tb" title="Xóa định dạng">⌫A</button>
     <button id="wZoomOut" class="tb">−</button>
     <button id="wZoomIn" class="tb">＋</button>
@@ -85,6 +88,7 @@
 
   <!-- Thanh công cụ Excel -->
   <div class="toolbar" id="xTools">
+    <button id="xFmt" class="tb" title="Định dạng ô đầy đủ">Định dạng…</button>
     <button data-x="bold" class="tb"><b>B</b></button>
     <button data-x="italic" class="tb"><i>I</i></button>
     <button data-x="underline" class="tb"><u>U</u></button>
@@ -105,6 +109,10 @@
     <button class="tb drop" data-menu="mNumFmt">Số ▾</button>
     <button class="tb drop" data-menu="mRowCol">Hàng/Cột ▾</button>
     <button class="tb drop" data-menu="mData">Dữ liệu ▾</button>
+    <button class="tb drop" data-menu="mView">Xem ▾</button>
+    <button id="xFilter" class="tb" title="Lọc dữ liệu">⏷ Lọc</button>
+    <button id="xChart" class="tb" title="Vẽ biểu đồ từ vùng chọn">📊</button>
+    <button id="xFx" class="tb" title="Chèn hàm">fx</button>
     <button data-x="sum" class="tb" title="Tính tổng">Σ</button>
     <button data-x="clear" class="tb" title="Xóa nội dung">⌫</button>
     <button id="xZoomOut" class="tb">−</button>
@@ -117,13 +125,16 @@
     <input id="xInput" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Nhập dữ liệu hoặc =công thức">
     <button id="xOk">✓</button>
   </div>
+  <div id="xSuggest" class="suggest hidden"></div>
 
   <div id="banner" class="banner hidden"></div>
 
   <!-- vùng soạn Word -->
   <div id="wWrap" class="wwrap">
     <div id="wScale">
+      <div id="hdrBox" class="hf hidden"><div class="hfl">Tiêu đề trang</div></div>
       <div id="doc" class="doc" contenteditable="true" spellcheck="false"></div>
+      <div id="ftrBox" class="hf hidden"><div class="hfl">Chân trang</div></div>
     </div>
   </div>
 
@@ -144,7 +155,8 @@
   <button data-act="find">🔍 Tìm &amp; thay thế</button>
   <button data-act="quick">⚡ Xử lý nhanh văn bản</button>
   <button data-act="copyAll">📋 Sao chép toàn bộ chữ</button>
-  <button data-act="print">🖨 In</button>
+  <button data-act="pageSetup">📐 Thiết lập trang in…</button>
+  <button data-act="print">🖨 In / Lưu PDF</button>
   <button data-act="info">ℹ Đếm chữ / thông tin</button>
   <button data-act="close">✖ Đóng file</button>
   <button data-act="exit">⏻ Thoát ứng dụng</button>
@@ -182,6 +194,18 @@
 </div>
 <div class="menu" id="mTable">
   <button data-tb="new">＋ Chèn bảng mới</button>
+  <button data-tb="merge">⊞ Gộp các ô đang chọn</button>
+  <button data-tb="split">⊟ Tách ô đã gộp</button>
+  <button data-tb="shade">🎨 Tô màu ô…</button>
+  <button data-tb="vtop">⤒ Chữ sát trên ô</button>
+  <button data-tb="vmid">⇕ Chữ giữa ô (theo chiều dọc)</button>
+  <button data-tb="vbot">⤓ Chữ sát dưới ô</button>
+  <button data-tb="wider">↔ Cột rộng hơn</button>
+  <button data-tb="narrower">→← Cột hẹp hơn</button>
+  <button data-tb="even">▥ Chia đều độ rộng cột</button>
+  <button data-tb="cellBorder">▣ Bật/tắt viền ô đang chọn</button>
+  <button data-tb="center">⇔ Căn bảng giữa / trái</button>
+  <hr>
   <button data-tb="rowBelow">↓ Thêm hàng dưới</button>
   <button data-tb="rowAbove">↑ Thêm hàng trên</button>
   <button data-tb="colRight">→ Thêm cột phải</button>
@@ -190,6 +214,31 @@
   <button data-tb="delCol">✖ Xóa cột</button>
   <button data-tb="border">▢ Bật/tắt viền bảng</button>
   <button data-tb="delTable">🗑 Xóa cả bảng</button>
+</div>
+<div class="menu" id="mPage">
+  <button data-pg="view">📄 Xem dạng trang in / dạng đọc</button>
+  <button data-pg="setup">📐 Khổ giấy, hướng giấy, lề…</button>
+  <button data-pg="hdr">⬆ Sửa tiêu đề trang (header)</button>
+  <button data-pg="ftr">⬇ Sửa chân trang (footer)</button>
+  <button data-pg="pnum">#️⃣ Chèn số trang (vào chân trang)</button>
+  <button data-pg="pnumOf">#️⃣ Chèn "Trang x / y"</button>
+  <button data-pg="break">⤓ Ngắt trang tại con trỏ</button>
+</div>
+<div class="menu" id="mReview">
+  <button data-rv="track" id="rvTrack">✎ Bật theo dõi thay đổi</button>
+  <button data-rv="next">→ Đến thay đổi tiếp theo</button>
+  <button data-rv="acceptHere">✔ Chấp nhận thay đổi tại con trỏ</button>
+  <button data-rv="rejectHere">✖ Từ chối thay đổi tại con trỏ</button>
+  <button data-rv="acceptAll">✔✔ Chấp nhận tất cả thay đổi</button>
+  <button data-rv="rejectAll">✖✖ Từ chối tất cả thay đổi</button>
+  <hr>
+  <button data-rv="comment">💬 Thêm ghi chú cho chữ đang chọn</button>
+  <button data-rv="comments">🗂 Xem tất cả ghi chú</button>
+  <button data-rv="note">¹ Chèn chú thích cuối trang</button>
+  <hr>
+  <button data-rv="toc">📑 Chèn mục lục tự động</button>
+  <button data-rv="tocUpd">🔄 Cập nhật mục lục</button>
+  <button data-rv="author">👤 Tên người sửa…</button>
 </div>
 <div class="menu" id="mNumFmt">
   <button data-nf="General">Chung (General)</button>
@@ -212,6 +261,13 @@
   <button data-rc="shorter">Hàng thấp hơn</button>
 </div>
 <div class="menu" id="mData">
+  <button data-dt="fillDown">⇩ Điền xuống (chép ô đầu)</button>
+  <button data-dt="fillRight">⇨ Điền sang phải</button>
+  <button data-dt="series">1,2,3… Điền dãy số / ngày tăng dần</button>
+  <button data-dt="cf">🎨 Định dạng có điều kiện…</button>
+  <button data-dt="cfClear">✖ Xóa định dạng có điều kiện (vùng chọn)</button>
+  <button data-dt="errors">⚠ Kiểm tra lỗi công thức</button>
+  <hr>
   <button data-dt="sortAsc">Sắp xếp A→Z theo cột đang chọn</button>
   <button data-dt="sortDesc">Sắp xếp Z→A theo cột đang chọn</button>
   <button data-dt="select">Chọn vùng (chạm ô đầu → ô cuối)</button>
@@ -221,6 +277,16 @@
   <button data-dt="newSheet">＋ Thêm trang tính</button>
   <button data-dt="renameSheet">✎ Đổi tên trang tính</button>
   <button data-dt="delSheet">🗑 Xóa trang tính</button>
+</div>
+<div class="menu" id="mView">
+  <button data-vw="here">❄ Cố định hàng & cột phía trên/trái ô đang chọn</button>
+  <button data-vw="row1">❄ Cố định dòng đầu</button>
+  <button data-vw="col1">❄ Cố định cột đầu</button>
+  <button data-vw="none">Bỏ cố định</button>
+  <hr>
+  <button data-vw="hideRows">Ẩn hàng đang chọn</button>
+  <button data-vw="hideCols">Ẩn cột đang chọn</button>
+  <button data-vw="unhide">Hiện tất cả hàng/cột bị ẩn</button>
 </div>
 <div class="menu" id="mExport">
   <button data-ex="docx">Word (.docx)</button>
@@ -288,8 +354,11 @@
 <script src="lib/exceljs.min.js"></script>
 <script src="lib/xlsx.full.min.js"></script>
 <script src="textops.js"></script>
+<script src="doc97.js"></script>
 <script src="word.js"></script>
 <script src="formula.js"></script>
+<script src="xls97.js"></script>
+<script src="chart.js"></script>
 <script src="excel.js"></script>
 <script src="app.js"></script>
 <!--PWA-REG-->
