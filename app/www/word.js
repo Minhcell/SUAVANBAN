@@ -1326,8 +1326,9 @@
 
   // ------------------------------------------------------------------ .doc giữ định dạng
   const NFC = { 0: "decimal", 1: "upperRoman", 2: "lowerRoman", 3: "upperLetter", 4: "lowerLetter", 5: "decimal", 22: "decimalZero", 23: "bullet", 255: "none" };
-  async function loadDoc(u8, root) {
-    const m = Doc97.parse(u8);
+  async function loadDoc(u8, root) { return loadModel(Doc97.parse(u8), root); }
+  async function loadModel(m, root) {
+    if (!m.lists) m.lists = { lst: new Map(), lfo: [] };
     await createBlank(root);
     ctx.defR = { font: m.defFont || "Times New Roman", sz: m.defSize || 12 };
     ctx.baseR = merge(ctx.defR);
@@ -1445,6 +1446,110 @@
     return table;
   }
 
+  // ------------------------------------------------------------------ .doc dạng HTML / MHT (Word "Lưu dạng trang web")
+  async function loadHtml(html, root, parts) {
+    await createBlank(root);
+    const fr = document.createElement("iframe");
+    fr.style.cssText = "position:fixed;left:-10000px;top:0;width:800px;height:600px;visibility:hidden";
+    fr.setAttribute("sandbox", "allow-same-origin");
+    document.body.appendChild(fr);
+    try {
+      const d = fr.contentDocument;
+      d.open(); d.write(html.replace(/<script[\s\S]*?<\/script>/gi, "")); d.close();
+      await new Promise(r => setTimeout(r, 50));
+      // khổ giấy trong @page
+      const pm = html.match(/@page\s+\w*\s*\{[^}]*size:\s*([\d.]+)(cm|in|pt|mm)\s+([\d.]+)(cm|in|pt|mm)[^}]*\}/i);
+      const tw = (v, u) => Math.round(v * ({ cm: 567, mm: 56.7, in: 1440, pt: 20 }[u] || 567));
+      if (pm) { ctx.sect.w = tw(+pm[1], pm[2]); ctx.sect.h = tw(+pm[3], pm[4]); ctx.sect.orient = ctx.sect.w > ctx.sect.h ? "landscape" : "portrait"; }
+      const mm = html.match(/@page\s+\w*\s*\{[^}]*margin:\s*([\d.]+)(cm|in|pt|mm)\s+([\d.]+)(cm|in|pt|mm)\s+([\d.]+)(cm|in|pt|mm)\s+([\d.]+)(cm|in|pt|mm)/i);
+      if (mm) { ctx.sect.top = tw(+mm[1], mm[2]); ctx.sect.right = tw(+mm[3], mm[4]); ctx.sect.bottom = tw(+mm[5], mm[6]); ctx.sect.left = tw(+mm[7], mm[8]); }
+      ctx.contentW = Math.max(2000, ctx.sect.w - ctx.sect.left - ctx.sect.right);
+      const body = d.body;
+      const bcs = d.defaultView.getComputedStyle(body);
+      const KEEP_BLOCK = /^(P|DIV|H[1-6]|TABLE|TBODY|THEAD|TR|TD|TH|UL|OL|LI|BR|IMG|SPAN|B|I|U|S|STRONG|EM|SUB|SUP|FONT|A|BLOCKQUOTE|CENTER)$/;
+      const conv = (node) => {
+        if (node.nodeType === 3) return document.createTextNode(node.data.replace(/[\r\n]+/g, " "));
+        if (node.nodeType !== 1) return null;
+        const tag = node.tagName;
+        if (/^(STYLE|SCRIPT|META|LINK|TITLE|HEAD|XML|O:P)$/.test(tag) || tag.includes(":") && !/^O:P$/.test(tag)) {
+          if (tag.includes(":")) { const f = document.createDocumentFragment(); for (const c of node.childNodes) { const x = conv(c); if (x) f.appendChild(x); } return f; }
+          return null;
+        }
+        const c = d.defaultView.getComputedStyle(node);
+        if (c.display === "none" || c.visibility === "hidden") return null;
+        let el;
+        if (tag === "BR") return document.createElement("br");
+        if (tag === "IMG") {
+          el = document.createElement("img");
+          let src = node.getAttribute("src") || "";
+          if (parts) { const k = Object.keys(parts).find(p => src && (p === src || p.endsWith("/" + src.replace(/^.*\//, "")) || p.endsWith(src))); if (k) src = parts[k]; }
+          if (/^data:/.test(src)) { const mm2 = src.match(/^data:([^;,]+);base64,(.*)$/); if (mm2) { const bin = atob(mm2[2]); const u = new Uint8Array(bin.length); for (let k = 0; k < bin.length; k++) u[k] = bin.charCodeAt(k); el.src = regImg(u, mm2[1]); } }
+          const w = parseFloat(c.width), h = parseFloat(c.height);
+          if (w) el.setAttribute("width", Math.round(w)); if (h) el.setAttribute("height", Math.round(h));
+          return el.src ? el : null;
+        }
+        const isBlock = /^(block|list-item|table|table-row|table-cell|table-row-group|table-header-group)$/.test(c.display) || /^(P|DIV|H[1-6]|TABLE|TR|TD|TH|LI|UL|OL|TBODY|THEAD|BLOCKQUOTE|CENTER)$/.test(tag);
+        // khối chứa khối con (div bọc nhiều đoạn) → bỏ lớp bọc
+        if (isBlock && !/^(TABLE|TBODY|THEAD|TR|TD|TH|UL|OL|LI)$/.test(tag) && Array.from(node.children).some(ch => /^(P|DIV|TABLE|H[1-6]|UL|OL|BLOCKQUOTE|CENTER)$/.test(ch.tagName))) {
+          const f = document.createDocumentFragment(); let inl = null;
+          for (const ch of node.childNodes) {
+            const x = conv(ch); if (!x) continue;
+            const blockish = x.nodeType === 1 && /^(P|TABLE|UL|OL)$/.test(x.tagName) || x.nodeType === 11;
+            if (blockish) { inl = null; f.appendChild(x); }
+            else { if (x.nodeType === 3 && !x.data.trim() && !inl) continue; if (!inl) { inl = document.createElement("p"); f.appendChild(inl); } inl.appendChild(x); }
+          }
+          return f;
+        }
+        if (/^(TABLE|TBODY|THEAD|TR|TD|TH|UL|OL|LI)$/.test(tag)) el = document.createElement(tag === "TH" ? "td" : tag === "THEAD" ? "tbody" : tag.toLowerCase());
+        else el = document.createElement(isBlock ? (/^H[1-6]$/.test(tag) ? "p" : "p") : "span");
+        const st = el.style;
+        const pt = px => (Math.round(parseFloat(px) * 0.75 * 2) / 2) + "pt";
+        st.fontFamily = c.fontFamily; st.fontSize = pt(c.fontSize);
+        if ((parseInt(c.fontWeight) || 400) >= 600) st.fontWeight = "bold"; else st.fontWeight = "normal";
+        if (c.fontStyle === "italic") st.fontStyle = "italic";
+        const dec = c.textDecorationLine || ""; if (dec && dec !== "none") st.textDecoration = dec;
+        if (c.color && c.color !== "rgb(0, 0, 0)") st.color = c.color;
+        if (c.backgroundColor && !/rgba\(0, 0, 0, 0\)|transparent/.test(c.backgroundColor)) st.backgroundColor = c.backgroundColor;
+        if (c.verticalAlign === "super" || c.verticalAlign === "sub") st.verticalAlign = c.verticalAlign;
+        if (isBlock && el.tagName === "P") {
+          if (c.textAlign && c.textAlign !== "start" && c.textAlign !== "left") st.textAlign = c.textAlign;
+          if (parseFloat(c.marginLeft)) st.marginLeft = pt(c.marginLeft);
+          if (parseFloat(c.marginRight)) st.marginRight = pt(c.marginRight);
+          if (parseFloat(c.textIndent)) st.textIndent = pt(c.textIndent);
+          if (parseFloat(c.marginTop)) st.marginTop = pt(c.marginTop);
+          if (parseFloat(c.marginBottom)) st.marginBottom = pt(c.marginBottom);
+          if (c.lineHeight && c.lineHeight !== "normal") st.lineHeight = (parseFloat(c.lineHeight) / parseFloat(c.fontSize)).toFixed(3);
+        }
+        if (el.tagName === "TD") {
+          if (node.colSpan > 1) el.colSpan = node.colSpan; if (node.rowSpan > 1) el.rowSpan = node.rowSpan;
+          if (c.verticalAlign === "middle") st.verticalAlign = "middle"; else if (c.verticalAlign === "bottom") st.verticalAlign = "bottom";
+          const bw = parseFloat(c.borderTopWidth) + parseFloat(c.borderLeftWidth);
+          el.dataset.cb = bw > 0 && c.borderTopStyle !== "none" ? "1" : "0";
+          st.fontFamily = ""; st.fontSize = "";
+        }
+        if (el.tagName === "TABLE") { el.dataset.b = "0"; const w = parseFloat(c.width); if (w) st.width = Math.min(100, w / (ctx.contentW / 15) * 100).toFixed(1) + "%"; st.fontFamily = ""; st.fontSize = ""; }
+        for (const ch of node.childNodes) { const x = conv(ch); if (x) el.appendChild(x); }
+        if (el.tagName === "TD") {
+          // bọc chữ trực tiếp trong ô vào đoạn
+          if (!Array.from(el.childNodes).some(n => n.nodeType === 1 && /^(P|TABLE|UL|OL)$/.test(n.tagName))) { const p = document.createElement("p"); while (el.firstChild) p.appendChild(el.firstChild); el.appendChild(p); }
+        }
+        if (el.tagName === "P" && !el.textContent.trim() && !el.querySelector("img,br")) el.appendChild(document.createElement("br"));
+        return el;
+      };
+      const frag = document.createDocumentFragment();
+      for (const c of body.childNodes) { const x = conv(c); if (x) frag.appendChild(x); }
+      root.innerHTML = "";
+      root.style.fontFamily = bcs.fontFamily || '"Times New Roman"';
+      root.appendChild(frag);
+      // bảng: có viền nếu đa số ô có viền
+      root.querySelectorAll("table").forEach(t => { const cells = t.querySelectorAll("td"); const n = Array.from(cells).filter(c => c.dataset.cb === "1").length; if (cells.length && n / cells.length > 0.5) { t.dataset.b = "1"; cells.forEach(c => delete c.dataset.cb); } });
+      // gỡ thẻ span lồng không cần
+      root.querySelectorAll("p p").forEach(p => { p.after(document.createElement("br")); p.replaceWith(...p.childNodes); });
+      if (!root.firstElementChild) root.appendChild(emptyP());
+    } finally { fr.remove(); }
+    return { fonts: usedVnFont(root) };
+  }
+
   // ------------------------------------------------------------------ tiêu đề / chân trang
   function ensureHF(kind) {
     if (ctx[kind]) return ctx[kind];
@@ -1548,6 +1653,8 @@
     author: "Người dùng",
     load: async (bytes, root) => { pendingImgs = []; const r = await load(bytes, root); await flushImages(); renumberNotes(root); return r; },
     loadDoc: async (u8, root) => { pendingImgs = []; return await loadDoc(u8, root); },
+    loadRtf: async (u8, root) => { pendingImgs = []; return await loadModel(Rtf.parse(u8), root); },
+    loadHtml: async (html, root, parts) => { pendingImgs = []; return await loadHtml(html, root, parts); },
     save, createBlank: root => createBlank(root).then(flushImages), loadPlainText, docText, plainText, htmlExport,
     renumber, lvlOf, regImg: (b, m) => { if (!ctx) ctx = newCtx(); return regImg(b, m); },
     ctx: () => ctx, ensureHF, fieldSpan, styleList, applyStyle, headingLevel, buildToc, renumberNotes, newNote, newComment, isoNow,

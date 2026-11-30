@@ -130,20 +130,63 @@
       try { const c = XLSX.CFB.read(bytes, { type: "array" }); if (XLSX.CFB.find(c, "WordDocument")) return "doc"; } catch (e) { }
       return "xls";
     }
+    const head = new TextDecoder("latin1").decode(bytes.subarray(0, Math.min(bytes.length, 4000))).replace(/^\uFEFF|^\xEF\xBB\xBF/, "");
+    if (/^\s*\{\\rtf/.test(head)) return "rtf";
+    if (/^(MIME-Version|Content-Type:\s*multipart\/related|From:.*\r?\n.*MIME)/im.test(head.slice(0, 600)) && /multipart\/related/i.test(head)) return ext === "xls" ? "xls" : "mht";
+    if (/<html|<!doctype html|urn:schemas-microsoft-com:office:word|<body/i.test(head)) return /^(xls|xlsx)$/.test(ext) || /office:excel/i.test(head) ? "xls" : "html";
+    if (ext === "rtf") return "rtf";
     if (ext === "csv") return "csv";
     if (ext === "xls" || ext === "xlsx") return "xls"; // xls dạng html
     return "txt";
+  }
+  function charsetOf(s) { const m = s.match(/charset\s*=\s*["']?([\w-]+)/i); return m ? m[1].toLowerCase() : null; }
+  function decodeWith(bytes, cs) { try { return new TextDecoder(cs || "utf-8").decode(bytes); } catch (e) { return new TextDecoder("utf-8").decode(bytes); } }
+  function decodeHtml(bytes) {
+    const head = new TextDecoder("latin1").decode(bytes.subarray(0, 3000));
+    let cs = charsetOf(head);
+    if (bytes[0] === 0xFF && bytes[1] === 0xFE) cs = "utf-16le";
+    if (!cs) { const t = decodeWith(bytes, "utf-8"); return t.includes("\uFFFD") ? decodeWith(bytes, "windows-1258") : t; }
+    return decodeWith(bytes, cs);
+  }
+  function parseMht(bytes) {
+    const raw = new TextDecoder("latin1").decode(bytes);
+    const bm = raw.match(/boundary\s*=\s*"?([^"\r\n;]+)"?/i);
+    const parts = {}; let html = null;
+    if (!bm) return { html: decodeHtml(bytes), parts: null };
+    for (const chunk of raw.split("--" + bm[1])) {
+      const sep = chunk.search(/\r?\n\r?\n/); if (sep < 0) continue;
+      const hdr = chunk.slice(0, sep), body = chunk.slice(sep).replace(/^\r?\n\r?\n/, "");
+      const type = (hdr.match(/Content-Type:\s*([^;\r\n]+)/i) || [, ""])[1].trim().toLowerCase();
+      const enc = (hdr.match(/Content-Transfer-Encoding:\s*([^\r\n]+)/i) || [, ""])[1].trim().toLowerCase();
+      const loc = (hdr.match(/Content-Location:\s*([^\r\n]+)/i) || [, ""])[1].trim();
+      let data;
+      if (enc === "base64") { const b = atob(body.replace(/[^A-Za-z0-9+/=]/g, "")); data = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) data[i] = b.charCodeAt(i); }
+      else if (enc === "quoted-printable") { const t = body.replace(/=\r?\n/g, ""); const out = []; for (let i = 0; i < t.length; i++) { if (t[i] === "=" && /^[0-9A-Fa-f]{2}$/.test(t.substr(i + 1, 2))) { out.push(parseInt(t.substr(i + 1, 2), 16)); i += 2; } else out.push(t.charCodeAt(i) & 0xFF); } data = new Uint8Array(out); }
+      else { data = new Uint8Array(body.length); for (let i = 0; i < body.length; i++) data[i] = body.charCodeAt(i) & 0xFF; }
+      if (type === "text/html" && html === null) html = decodeWith(data, charsetOf(hdr) || charsetOf(new TextDecoder("latin1").decode(data.subarray(0, 2000))) || "utf-8");
+      else if (/^image\//.test(type) && loc) parts[loc] = "data:" + type + ";base64," + u8ToB64(data);
+    }
+    return { html: html || decodeHtml(bytes), parts };
   }
   async function openBytes(name, bytes, uri) {
     if (dirty && cur && !(await confirmDlg("Chưa lưu", "File đang mở có thay đổi chưa lưu. Bỏ thay đổi và mở file mới?", "Bỏ, mở file mới"))) { busy(false); return; }
     const ext = extOf(name), kind = sniff(bytes, ext);
     hist.stack = []; hist.idx = -1;
-    if (kind === "docx" || kind === "doc" || kind === "txt") {
+    if (kind === "docx" || kind === "doc" || kind === "txt" || kind === "rtf" || kind === "html" || kind === "mht") {
       cur = { kind: "word", name, fmt: "docx", uri };
       let note = null;
       if (kind === "docx") {
         const r = await Word.load(bytes, doc);
         if (r.fonts) note = "tcvn3";
+      } else if (kind === "rtf") {
+        cur.name = baseName(name) + ".docx"; cur.needSaveAs = true;
+        const r = await Word.loadRtf(bytes, doc);
+        note = r.fonts || TextOps.looksTcvn3(doc.textContent) ? "tcvn3doc2" : "rtf";
+      } else if (kind === "html" || kind === "mht") {
+        cur.name = baseName(name) + ".docx"; cur.needSaveAs = true;
+        const m = kind === "mht" ? parseMht(bytes) : { html: decodeHtml(bytes), parts: null };
+        const r = await Word.loadHtml(m.html, doc, m.parts);
+        note = r.fonts || TextOps.looksTcvn3(doc.textContent) ? "tcvn3doc2" : "html";
       } else if (kind === "doc") {
         cur.name = baseName(name) + ".docx"; cur.needSaveAs = true;
         try {
@@ -164,6 +207,7 @@
       }
       setMode("word"); setWZoom(wZoom);
       wordAfterLoad();
+      if (note === "rtf" || note === "html") banner("File này thực chất là " + (note === "rtf" ? "RTF" : "trang web (HTML)") + " mang đuôi Word – đã mở kèm định dạng. Khi lưu sẽ thành file .docx chuẩn.");
       if (note === "doc2" || note === "tcvn3doc2") banner("Đã mở file .doc (Word 97-2003) kèm định dạng. Khi lưu sẽ thành file .docx.");
       if (note === "doc" || note === "tcvn3doc") banner("File .doc cũ: đã lấy phần chữ (định dạng không giữ được). Khi lưu sẽ thành file .docx mới.");
       if (note === "tcvn3" || note === "tcvn3doc" || note === "tcvn3doc2") setTimeout(() => banner("Văn bản dùng font TCVN3 (.VnTime) – chữ có thể bị lỗi. Chuyển sang Unicode?", [{ t: "Chuyển ngay", f: () => { runQuick("tcvn3"); banner(null); } }]), 50);
@@ -622,7 +666,7 @@
   $("mPage").addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return; closeMenus();
     switch (b.dataset.pg) {
-      case "view": pageMode = !pageMode; setWZoom(1); toast(pageMode ? "Đang xem dạng trang in" : "Đang xem dạng đọc (chữ tự xuống dòng theo màn hình)"); break;
+      case "view": pageMode = !pageMode; try { localStorage.setItem("svbPageMode", pageMode ? "1" : "0"); } catch (er) { } setWZoom(1); toast(pageMode ? "Đang xem dạng trang in" : "Đang xem dạng đọc (chữ tự xuống dòng theo màn hình)"); break;
       case "setup": pageSetup(); break;
       case "hdr": editHF("hdr"); break;
       case "ftr": editHF("ftr"); break;
@@ -864,7 +908,8 @@
       }
     });
   });
-  let pageMode = false;
+  let pageMode = true;
+  try { if (localStorage.getItem("svbPageMode") === "0") pageMode = false; } catch (e) { }
   function setWZoom(z) {
     wZoom = Math.max(0.4, Math.min(3, z));
     const s = $("wScale"), wrap = $("wWrap"), c = Word.ctx();
@@ -874,19 +919,39 @@
       const S = c.sect, pw = S.w / 15, avail = (wrap.clientWidth || innerWidth) - 12;
       const zz = avail / pw * wZoom;
       s.style.zoom = zz; s.style.width = pw + "px";
-      s.style.marginLeft = Math.max(0, (avail - pw * zz) / 2 / zz) + "px";
+      s.style.marginLeft = Math.max(0, ((wrap.clientWidth || innerWidth) - pw * zz) / 2 / zz) + "px";
       const L = S.left / 15 + "px", R = S.right / 15 + "px";
       doc.style.padding = `${Math.max(12, (S.top - S.header) / 15)}px ${R} 0 ${L}`;
       doc.style.setProperty("--mb", Math.max(20, (S.bottom - S.footer) / 15) + "px");
       doc.style.minHeight = (S.h / 15 - (S.top + S.bottom) / 15) + "px";
       $("hdrBox").style.padding = `${S.header / 15}px ${R} 6px ${L}`;
+      // vạch ranh giới trang (như Word trên máy tính)
+      const ch = (S.h - S.top - S.bottom) / 15, padT = Math.max(12, (S.top - S.header) / 15);
+      doc.style.backgroundImage = `repeating-linear-gradient(to bottom, transparent 0, transparent ${ch - 2}px, #c3cad6 ${ch - 2}px, #c3cad6 ${ch}px)`;
+      doc.style.backgroundPosition = `0 ${padT}px`; doc.style.backgroundOrigin = "border-box"; doc.style.backgroundColor = "#fff";
+      doc.dataset.pageH = ch;
       $("ftrBox").style.padding = `6px ${R} ${S.footer / 15}px ${L}`;
     } else {
       s.style.zoom = wZoom === 1 ? "" : wZoom; s.style.width = ""; s.style.marginLeft = "";
       boxes.forEach(b => { b.style.padding = ""; b.style.minHeight = ""; });
+      doc.style.backgroundImage = ""; delete doc.dataset.pageH;
     }
     updateStatus();
   }
+  // kéo 2 ngón để phóng to / thu nhỏ trang
+  (() => {
+    let d0 = 0, z0 = 1, raf = 0;
+    const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    const wrap = $("wWrap");
+    wrap.addEventListener("touchstart", e => { if (e.touches.length === 2) { d0 = dist(e.touches); z0 = wZoom; } }, { passive: true });
+    wrap.addEventListener("touchmove", e => {
+      if (e.touches.length !== 2 || !d0) return;
+      e.preventDefault();
+      const z = z0 * dist(e.touches) / d0;
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; const rel = wrap.scrollTop / Math.max(1, wrap.scrollHeight); setWZoom(z); wrap.scrollTop = rel * wrap.scrollHeight; });
+    }, { passive: false });
+    wrap.addEventListener("touchend", e => { if (e.touches.length < 2) d0 = 0; });
+  })();
   $("wZoomIn").addEventListener("click", () => setWZoom(wZoom + 0.15));
   $("wZoomOut").addEventListener("click", () => setWZoom(wZoom - 0.15));
 
@@ -896,7 +961,8 @@
       clearTimeout(updateStatus.t);
       updateStatus.t = setTimeout(() => {
         const c = TextOps.countWords(doc.textContent);
-        $("status").textContent = `${c.words.toLocaleString("vi")} từ · ${c.chars.toLocaleString("vi")} ký tự · ${doc.querySelectorAll("table").length} bảng · thu phóng ${Math.round(wZoom * 100)}%`;
+        const ph = +doc.dataset.pageH, pages = ph ? Math.max(1, Math.ceil((doc.scrollHeight - 40) / ph)) : 0;
+        $("status").textContent = (pages ? `≈ ${pages} trang · ` : "") + `${c.words.toLocaleString("vi")} từ · ${c.chars.toLocaleString("vi")} ký tự · ${doc.querySelectorAll("table").length} bảng · ${pageMode ? "dạng trang" : "dạng đọc"} ${Math.round(wZoom * 100)}%`;
       }, 300);
     } else {
       const i = Excel.info();

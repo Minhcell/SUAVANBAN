@@ -249,7 +249,7 @@ public class MainActivity extends Activity {
                 i.addCategory(Intent.CATEGORY_OPENABLE);
                 i.setType("*/*");
                 i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
-                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/msword",
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/msword", "application/rtf", "text/rtf", "text/html", "multipart/related",
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel",
                         "application/vnd.ms-excel.sheet.macroEnabled.12", "text/csv", "text/comma-separated-values", "text/plain",
                         "application/octet-stream"});

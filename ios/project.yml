@@ -30,7 +30,7 @@ targets:
           - CFBundleTypeName: "Word"
             CFBundleTypeRole: Editor
             LSHandlerRank: Alternate
-            LSItemContentTypes: [org.openxmlformats.wordprocessingml.document, com.microsoft.word.doc]
+            LSItemContentTypes: [org.openxmlformats.wordprocessingml.document, com.microsoft.word.doc, public.rtf, public.html]
           - CFBundleTypeName: "Excel"
             CFBundleTypeRole: Editor
             LSHandlerRank: Alternate

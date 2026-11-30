@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Sửa Văn Bản</title>
+<link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="favicon.png">
 <!--PWA-HEAD-->
@@ -27,7 +28,7 @@
       <button class="big excel" id="btnNewExcel">📊 Tạo Excel mới</button>
     </div>
     <button class="big tool" id="btnQuickText">⚡ Xử lý nhanh văn bản (dán chữ vào)</button>
-    <div class="hint">Hỗ trợ: .docx, .doc (chỉ lấy chữ), .xlsx, .xls, .csv, .txt</div>
+    <div class="hint">Hỗ trợ: .docx, .doc, .rtf, .xlsx, .xls, .csv, .txt</div>
     <h3 id="recentTitle" class="hidden">Mở gần đây <button class="link" id="btnClearRecent">Xóa</button></h3>
     <div id="recent"></div>
     <div class="ver" id="ver"></div>
@@ -347,7 +348,7 @@
 </div>
 <div class="toast" id="toast"></div>
 <div class="loading hidden" id="loading"><div class="spin"></div><div id="loadingText">Đang xử lý…</div></div>
-<input type="file" id="filePick" class="hidden" accept=".docx,.doc,.xlsx,.xlsm,.xls,.csv,.txt,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,text/plain">
+<input type="file" id="filePick" class="hidden" accept=".docx,.doc,.rtf,.htm,.html,.mht,.mhtml,.xlsx,.xlsm,.xls,.csv,.txt,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword,application/rtf,text/rtf,text/html,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,text/plain">
 <input type="file" id="imgPick" class="hidden" accept="image/*">
 
 <script src="lib/jszip.min.js"></script>
@@ -355,6 +356,7 @@
 <script src="lib/xlsx.full.min.js"></script>
 <script src="textops.js"></script>
 <script src="doc97.js"></script>
+<script src="rtf.js"></script>
 <script src="word.js"></script>
 <script src="formula.js"></script>
 <script src="xls97.js"></script>
