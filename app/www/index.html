@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Sửa Văn Bản</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="favicon.png">
+<!--PWA-HEAD-->
+</head>
+<body>
+
+<!-- ============ MÀN HÌNH CHÍNH ============ -->
+<section id="home" class="screen show">
+  <header class="homebar">
+    <div class="logo">W<span>X</span></div>
+    <div>
+      <h1>Sửa Văn Bản</h1>
+      <p>Mở, sửa Word &amp; Excel – xử lý văn bản nhanh</p>
+    </div>
+    <button class="ico" id="btnExitHome" title="Thoát">⏻</button>
+  </header>
+  <div class="homebody">
+    <button class="big primary" id="btnOpen">📂 Mở file Word / Excel</button>
+    <div class="row2">
+      <button class="big word" id="btnNewWord">📝 Tạo Word mới</button>
+      <button class="big excel" id="btnNewExcel">📊 Tạo Excel mới</button>
+    </div>
+    <button class="big tool" id="btnQuickText">⚡ Xử lý nhanh văn bản (dán chữ vào)</button>
+    <div class="hint">Hỗ trợ: .docx, .doc (chỉ lấy chữ), .xlsx, .xls, .csv, .txt</div>
+    <h3 id="recentTitle" class="hidden">Mở gần đây <button class="link" id="btnClearRecent">Xóa</button></h3>
+    <div id="recent"></div>
+    <div class="ver" id="ver"></div>
+  </div>
+</section>
+
+<!-- ============ MÀN HÌNH SOẠN THẢO ============ -->
+<section id="editor" class="screen">
+  <header class="topbar">
+    <button class="ico" id="btnBack" title="Đóng">←</button>
+    <div class="fname" id="fname">Tài liệu</div>
+    <span class="dirty hidden" id="dirty">●</span>
+    <button class="ico" id="btnUndo" title="Hoàn tác">↶</button>
+    <button class="ico" id="btnRedo" title="Làm lại">↷</button>
+    <button class="save" id="btnSave">💾 Lưu</button>
+    <button class="ico" id="btnMenu" title="Thêm">⋮</button>
+  </header>
+
+  <!-- Thanh công cụ Word -->
+  <div class="toolbar" id="wTools">
+    <select id="wFont" title="Phông chữ">
+      <option>Times New Roman</option><option>Arial</option><option>Calibri</option><option>Tahoma</option>
+      <option>Cambria</option><option>Verdana</option><option>Courier New</option>
+    </select>
+    <select id="wSize" title="Cỡ chữ">
+      <option>8</option><option>9</option><option>10</option><option>11</option><option>12</option><option>13</option>
+      <option selected>14</option><option>15</option><option>16</option><option>18</option><option>20</option><option>22</option>
+      <option>24</option><option>26</option><option>28</option><option>32</option><option>36</option><option>48</option>
+    </select>
+    <button data-cmd="bold" class="tb"><b>B</b></button>
+    <button data-cmd="italic" class="tb"><i>I</i></button>
+    <button data-cmd="underline" class="tb"><u>U</u></button>
+    <button data-cmd="strikeThrough" class="tb"><s>S</s></button>
+    <span class="sep"></span>
+    <label class="tb color" title="Màu chữ">A<input type="color" id="wColor" value="#c00000"></label>
+    <label class="tb color hl" title="Tô nền chữ">✎<input type="color" id="wHl" value="#ffff00"></label>
+    <span class="sep"></span>
+    <button data-cmd="justifyLeft" class="tb" title="Căn trái">⫷</button>
+    <button data-cmd="justifyCenter" class="tb" title="Căn giữa">≡</button>
+    <button data-cmd="justifyRight" class="tb" title="Căn phải">⫸</button>
+    <button data-cmd="justifyFull" class="tb" title="Căn đều">☰</button>
+    <span class="sep"></span>
+    <button id="wBullet" class="tb" title="Gạch đầu dòng">•≡</button>
+    <button id="wNumber" class="tb" title="Đánh số">1≡</button>
+    <button id="wOutdent" class="tb" title="Giảm lề">⇤</button>
+    <button id="wIndent" class="tb" title="Tăng lề">⇥</button>
+    <span class="sep"></span>
+    <button class="tb drop" data-menu="mFormat">Đoạn ▾</button>
+    <button class="tb drop" data-menu="mInsert">Chèn ▾</button>
+    <button class="tb drop" data-menu="mTable">Bảng ▾</button>
+    <button id="wClear" class="tb" title="Xóa định dạng">⌫A</button>
+    <button id="wZoomOut" class="tb">−</button>
+    <button id="wZoomIn" class="tb">＋</button>
+  </div>
+
+  <!-- Thanh công cụ Excel -->
+  <div class="toolbar" id="xTools">
+    <button data-x="bold" class="tb"><b>B</b></button>
+    <button data-x="italic" class="tb"><i>I</i></button>
+    <button data-x="underline" class="tb"><u>U</u></button>
+    <select id="xSize" title="Cỡ chữ">
+      <option>8</option><option>9</option><option>10</option><option selected>11</option><option>12</option><option>13</option>
+      <option>14</option><option>16</option><option>18</option><option>20</option><option>24</option>
+    </select>
+    <label class="tb color" title="Màu chữ">A<input type="color" id="xColor" value="#c00000"></label>
+    <label class="tb color hl" title="Màu nền ô">▦<input type="color" id="xFill" value="#ffff00"></label>
+    <span class="sep"></span>
+    <button data-x="left" class="tb">⫷</button>
+    <button data-x="center" class="tb">≡</button>
+    <button data-x="right" class="tb">⫸</button>
+    <button data-x="wrap" class="tb" title="Xuống dòng trong ô">↵</button>
+    <button data-x="merge" class="tb" title="Gộp / tách ô">⊞</button>
+    <button data-x="border" class="tb" title="Kẻ viền">▢</button>
+    <span class="sep"></span>
+    <button class="tb drop" data-menu="mNumFmt">Số ▾</button>
+    <button class="tb drop" data-menu="mRowCol">Hàng/Cột ▾</button>
+    <button class="tb drop" data-menu="mData">Dữ liệu ▾</button>
+    <button data-x="sum" class="tb" title="Tính tổng">Σ</button>
+    <button data-x="clear" class="tb" title="Xóa nội dung">⌫</button>
+    <button id="xZoomOut" class="tb">−</button>
+    <button id="xZoomIn" class="tb">＋</button>
+  </div>
+
+  <!-- Thanh công thức Excel -->
+  <div class="fbar" id="xBar">
+    <span id="xAddr">A1</span>
+    <input id="xInput" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Nhập dữ liệu hoặc =công thức">
+    <button id="xOk">✓</button>
+  </div>
+
+  <div id="banner" class="banner hidden"></div>
+
+  <!-- vùng soạn Word -->
+  <div id="wWrap" class="wwrap">
+    <div id="wScale">
+      <div id="doc" class="doc" contenteditable="true" spellcheck="false"></div>
+    </div>
+  </div>
+
+  <!-- vùng lưới Excel -->
+  <div id="xWrap" class="xwrap">
+    <div id="xGrid"></div>
+  </div>
+  <div id="xSheets" class="sheets"></div>
+
+  <div class="status" id="status"></div>
+</section>
+
+<!-- ============ MENU THẢ XUỐNG ============ -->
+<div class="menu" id="mMain">
+  <button data-act="saveAs">💾 Lưu thành file mới…</button>
+  <button data-act="exportOther" id="actExportOther">⇄ Lưu dạng khác…</button>
+  <button data-act="share">📤 Chia sẻ (Zalo, Mail…)</button>
+  <button data-act="find">🔍 Tìm &amp; thay thế</button>
+  <button data-act="quick">⚡ Xử lý nhanh văn bản</button>
+  <button data-act="copyAll">📋 Sao chép toàn bộ chữ</button>
+  <button data-act="print">🖨 In</button>
+  <button data-act="info">ℹ Đếm chữ / thông tin</button>
+  <button data-act="close">✖ Đóng file</button>
+  <button data-act="exit">⏻ Thoát ứng dụng</button>
+</div>
+<div class="menu" id="mFormat">
+  <button data-w="p">Đoạn thường</button>
+  <button data-w="h1">Tiêu đề 1</button>
+  <button data-w="h2">Tiêu đề 2</button>
+  <button data-w="h3">Tiêu đề 3</button>
+  <hr>
+  <button data-ls="1">Giãn dòng 1.0</button>
+  <button data-ls="1.15">Giãn dòng 1.15</button>
+  <button data-ls="1.3">Giãn dòng 1.3</button>
+  <button data-ls="1.5">Giãn dòng 1.5</button>
+  <button data-ls="2">Giãn dòng 2.0</button>
+  <hr>
+  <button data-sp="0">Cách đoạn 0pt</button>
+  <button data-sp="6">Cách đoạn trước/sau 6pt</button>
+  <button data-sp="12">Cách đoạn trước/sau 12pt</button>
+  <button data-fi="1">Thụt đầu dòng 1,27cm</button>
+  <button data-fi="0">Bỏ thụt đầu dòng</button>
+  <hr>
+  <button data-cmd2="superscript">x² Chỉ số trên</button>
+  <button data-cmd2="subscript">x₂ Chỉ số dưới</button>
+  <button data-case="upper">AA IN HOA chữ chọn</button>
+  <button data-case="lower">aa in thường chữ chọn</button>
+</div>
+<div class="menu" id="mInsert">
+  <button data-ins="image">🖼 Ảnh</button>
+  <button data-ins="pagebreak">⤓ Ngắt trang</button>
+  <button data-ins="date">📅 Ngày hiện tại</button>
+  <button data-ins="datevn">📅 "…, ngày … tháng … năm …"</button>
+  <button data-ins="hr">― Đường kẻ ngang</button>
+  <button data-ins="symbol">Ω Ký tự: – • ✓ № § ©</button>
+</div>
+<div class="menu" id="mTable">
+  <button data-tb="new">＋ Chèn bảng mới</button>
+  <button data-tb="rowBelow">↓ Thêm hàng dưới</button>
+  <button data-tb="rowAbove">↑ Thêm hàng trên</button>
+  <button data-tb="colRight">→ Thêm cột phải</button>
+  <button data-tb="colLeft">← Thêm cột trái</button>
+  <button data-tb="delRow">✖ Xóa hàng</button>
+  <button data-tb="delCol">✖ Xóa cột</button>
+  <button data-tb="border">▢ Bật/tắt viền bảng</button>
+  <button data-tb="delTable">🗑 Xóa cả bảng</button>
+</div>
+<div class="menu" id="mNumFmt">
+  <button data-nf="General">Chung (General)</button>
+  <button data-nf="#,##0">Số 1.234</button>
+  <button data-nf="#,##0.00">Số 1.234,56</button>
+  <button data-nf="0%">Phần trăm %</button>
+  <button data-nf="dd/mm/yyyy">Ngày dd/mm/yyyy</button>
+  <button data-nf="@">Văn bản (giữ số 0 đầu)</button>
+</div>
+<div class="menu" id="mRowCol">
+  <button data-rc="rowAbove">Chèn hàng trên</button>
+  <button data-rc="rowBelow">Chèn hàng dưới</button>
+  <button data-rc="colLeft">Chèn cột trái</button>
+  <button data-rc="colRight">Chèn cột phải</button>
+  <button data-rc="delRow">Xóa hàng đang chọn</button>
+  <button data-rc="delCol">Xóa cột đang chọn</button>
+  <button data-rc="wider">Cột rộng hơn</button>
+  <button data-rc="narrower">Cột hẹp hơn</button>
+  <button data-rc="taller">Hàng cao hơn</button>
+  <button data-rc="shorter">Hàng thấp hơn</button>
+</div>
+<div class="menu" id="mData">
+  <button data-dt="sortAsc">Sắp xếp A→Z theo cột đang chọn</button>
+  <button data-dt="sortDesc">Sắp xếp Z→A theo cột đang chọn</button>
+  <button data-dt="select">Chọn vùng (chạm ô đầu → ô cuối)</button>
+  <button data-dt="selectAll">Chọn tất cả</button>
+  <button data-dt="copy">Sao chép vùng chọn</button>
+  <button data-dt="paste">Dán vào ô đang chọn</button>
+  <button data-dt="newSheet">＋ Thêm trang tính</button>
+  <button data-dt="renameSheet">✎ Đổi tên trang tính</button>
+  <button data-dt="delSheet">🗑 Xóa trang tính</button>
+</div>
+<div class="menu" id="mExport">
+  <button data-ex="docx">Word (.docx)</button>
+  <button data-ex="txt">Văn bản thường (.txt)</button>
+  <button data-ex="html">Trang web (.html)</button>
+  <button data-ex="xlsx">Excel (.xlsx)</button>
+  <button data-ex="csv">CSV (.csv) – trang đang xem</button>
+</div>
+<div class="shade" id="shade"></div>
+
+<!-- ============ TÌM & THAY THẾ ============ -->
+<div class="sheet" id="findSheet">
+  <div class="sh-head"><b>Tìm &amp; thay thế</b><button class="ico" data-close>✕</button></div>
+  <input id="fFind" placeholder="Tìm…" autocomplete="off">
+  <input id="fRepl" placeholder="Thay bằng…" autocomplete="off">
+  <div class="opts">
+    <label><input type="checkbox" id="fCase"> Phân biệt hoa/thường</label>
+    <label><input type="checkbox" id="fWord"> Nguyên từ</label>
+  </div>
+  <div class="btns">
+    <button id="fPrev">◀ Trước</button>
+    <button id="fNext">Tiếp ▶</button>
+    <button id="fOne">Thay</button>
+    <button id="fAll" class="primary">Thay tất cả</button>
+  </div>
+  <div class="fres" id="fRes"></div>
+</div>
+
+<!-- ============ XỬ LÝ NHANH ============ -->
+<div class="sheet tall" id="quickSheet">
+  <div class="sh-head"><b>⚡ Xử lý nhanh văn bản</b><button class="ico" data-close>✕</button></div>
+  <div class="qscope" id="qScope">Áp dụng cho: <b>toàn bộ văn bản</b> (bôi đen một đoạn để chỉ xử lý phần đó)</div>
+  <div class="qgrid">
+    <button data-q="spaces">␣ Xóa khoảng trắng thừa</button>
+    <button data-q="punct">,. Chuẩn hóa dấu câu</button>
+    <button data-q="blank">¶ Xóa dòng trống</button>
+    <button data-q="join">⤶ Gộp dòng bị ngắt (copy từ PDF)</button>
+    <button data-q="sentence">Aa Viết hoa đầu câu</button>
+    <button data-q="upper">AA IN HOA</button>
+    <button data-q="lower">aa in thường</button>
+    <button data-q="title">Ab Viết Hoa Mỗi Từ</button>
+    <button data-q="nfc">ǎ Sửa dấu tiếng Việt (tổ hợp → dựng sẵn)</button>
+    <button data-q="tcvn3">Vn Đổi font TCVN3 (.VnTime) → Unicode</button>
+    <button data-q="unaccent">a Bỏ dấu tiếng Việt</button>
+    <button data-q="quotes">“” Đổi ngoặc kép thẳng "…" → “…”</button>
+    <button data-q="all" class="primary">✨ Làm sạch tất cả (khoảng trắng + dấu câu + dòng trống + dấu tiếng Việt)</button>
+  </div>
+  <div class="fres" id="qRes"></div>
+</div>
+
+<!-- ============ Ô NHẬP / HỘP THOẠI ============ -->
+<div class="dlg" id="dlg">
+  <div class="dlg-box">
+    <div class="dlg-title" id="dlgTitle"></div>
+    <div class="dlg-body" id="dlgBody"></div>
+    <div class="dlg-btns" id="dlgBtns"></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<div class="loading hidden" id="loading"><div class="spin"></div><div id="loadingText">Đang xử lý…</div></div>
+<input type="file" id="filePick" class="hidden" accept=".docx,.doc,.xlsx,.xlsm,.xls,.csv,.txt,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,text/plain">
+<input type="file" id="imgPick" class="hidden" accept="image/*">
+
+<script src="lib/jszip.min.js"></script>
+<script src="lib/exceljs.min.js"></script>
+<script src="lib/xlsx.full.min.js"></script>
+<script src="textops.js"></script>
+<script src="word.js"></script>
+<script src="formula.js"></script>
+<script src="excel.js"></script>
+<script src="app.js"></script>
+<!--PWA-REG-->
+</body>
+</html>

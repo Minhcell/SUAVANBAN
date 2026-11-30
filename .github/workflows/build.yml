@@ -1,0 +1,114 @@
+name: Build APK + iOS + Web
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Dùng Android SDK có sẵn trên máy build
+        run: |
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK" >> $GITHUB_ENV
+          echo "sdk.dir=$SDK" > android/local.properties
+          SM=$(ls -d $SDK/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SM" --licenses > /dev/null || true
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build APK
+        working-directory: android
+        run: gradle :app:assembleRelease --no-daemon --stacktrace
+      - name: Đổi tên APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk SuaVanBan.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SuaVanBan-Android
+          path: SuaVanBan.apk
+
+  ios-ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cài XcodeGen
+        run: brew install xcodegen
+      - name: Tạo project Xcode
+        working-directory: ios
+        run: xcodegen generate
+      - name: Build (không ký)
+        working-directory: ios
+        run: |
+          xcodebuild -project SuaVanBan.xcodeproj -target SuaVanBan -sdk iphoneos -configuration Release \
+            SYMROOT="$PWD/build" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Đóng gói IPA
+        working-directory: ios
+        run: |
+          mkdir -p Payload
+          cp -R build/Release-iphoneos/SuaVanBan.app Payload/
+          zip -qry ../SuaVanBan-iOS.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SuaVanBan-iOS
+          path: SuaVanBan-iOS.ipa
+
+  web-pwa:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tạo bản web offline (PWA)
+        run: python3 tools/make_web.py "1.0.${{ github.run_number }}"
+      - name: Nén thư mục web
+        run: cd dist-web && zip -qr ../SuaVanBan-Web.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SuaVanBan-Web
+          path: SuaVanBan-Web.zip
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist-web
+
+  pages:
+    needs: web-pwa
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+  release:
+    needs: [ android-apk, ios-ipa, web-pwa ]
+    if: ${{ !cancelled() && needs.android-apk.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Sửa Văn Bản v1.0.${{ github.run_number }}
+          body: |
+            Bản build tự động từ commit ${{ github.sha }}.
+            - SuaVanBan.apk – Android
+            - SuaVanBan-iOS.ipa – iPhone/iPad (chưa ký, cài qua Sideloadly/AltStore)
+            - SuaVanBan-Web.zip – bản web offline (kéo thả lên Netlify, mở bằng Safari → Thêm vào MH chính)
+            Link tải bản mới nhất luôn là: https://github.com/${{ github.repository }}/releases/latest/download/SuaVanBan.apk
+          files: out/**/*
+          fail_on_unmatched_files: false
+          make_latest: true

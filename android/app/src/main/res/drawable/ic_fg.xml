@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- tờ giấy -->
+    <path android:fillColor="#FFFFFF" android:pathData="M36,28 L64,28 L74,38 L74,80 L36,80 Z"/>
+    <path android:fillColor="#C9DAF5" android:pathData="M64,28 L64,38 L74,38 Z"/>
+    <!-- các dòng chữ -->
+    <path android:fillColor="#1F5FBF" android:pathData="M42,44 L68,44 L68,47 L42,47 Z M42,51 L68,51 L68,54 L42,54 Z M42,58 L60,58 L60,61 L42,61 Z"/>
+    <!-- ô lưới Excel -->
+    <path android:fillColor="#16803F" android:pathData="M42,65 L68,65 L68,75 L42,75 Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M54.5,65 L55.5,65 L55.5,75 L54.5,75 Z M42,69.5 L68,69.5 L68,70.5 L42,70.5 Z"/>
+</vector>

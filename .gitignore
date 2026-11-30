@@ -1,0 +1,9 @@
+.gradle/
+build/
+android/app/build/
+android/local.properties
+*.iml
+.idea/
+dist-web/
+libtmp/
+test/
