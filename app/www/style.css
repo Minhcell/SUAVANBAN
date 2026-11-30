@@ -215,3 +215,5 @@ button.primary{background:#1f5fbf!important;color:#fff!important;border-color:#1
 .chartbox svg{width:100%;height:auto;display:block}
 #printArea{display:none}
 @media print{ #printArea{display:block!important} }
+.dlg-body input[type=checkbox]{width:22px;height:22px;margin:0;flex:none;padding:0}
+.dlg-body input[type=range]{height:auto;border:0;padding:0}

@@ -385,6 +385,8 @@
     if (s.rangeCount && doc.contains(s.anchorNode)) { savedRange = s.getRangeAt(0).cloneRange(); syncToolbar(); }
   });
   function restoreSel() {
+    const cs = getSelection();
+    if (cs.rangeCount && doc.contains(cs.anchorNode)) { savedRange = cs.getRangeAt(0).cloneRange(); if (document.activeElement !== doc) doc.focus({ preventScroll: true }); return; }
     if (document.activeElement !== doc) doc.focus({ preventScroll: true });
     if (savedRange && doc.contains(savedRange.startContainer)) { const s = getSelection(); s.removeAllRanges(); s.addRange(savedRange); }
   }
@@ -498,6 +500,7 @@
   $("mFormat").addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return; closeMenus();
     if (b.dataset.w) op(() => selBlocks().forEach(x => { const n = changeTag(x, b.dataset.w); if (b.dataset.w === "p") delete n.dataset.ps; }));
+    else if (b.dataset.lsdlg) lineSpacingDlg();
     else if (b.dataset.ls) op(() => selBlocks().forEach(x => { const v = +b.dataset.ls; x.style.lineHeight = (v * 1.15).toFixed(3); x.dataset.line = Math.round(v * 240) + ":auto"; }));
     else if (b.dataset.sp) op(() => selBlocks().forEach(x => { x.style.marginTop = x.style.marginBottom = b.dataset.sp + "pt"; }));
     else if (b.dataset.fi) op(() => selBlocks().forEach(x => { x.style.textIndent = b.dataset.fi === "1" ? "1.27cm" : "0"; }));
@@ -599,6 +602,75 @@
     });
   }
   let replaceTarget = null;
+
+  // ------------------------------------------------------------------ khoảng cách dòng & đoạn
+  // đọc khoảng cách dòng của một đoạn: {rule: auto|atLeast|exact, v: bội số hoặc pt}
+  function lsOf(b) {
+    const d = b && b.dataset.line;
+    if (d) { const [v, r] = d.split(":"); return r === "auto" || !r ? { rule: "auto", v: +v / 240 } : { rule: r, v: +v / 20 }; }
+    const lh = b && b.style.lineHeight;
+    if (lh && /^[\d.]+$/.test(lh)) return { rule: "auto", v: +lh / 1.15 };
+    return { rule: "auto", v: 1 };
+  }
+  function setLs(b, rule, v) {
+    if (rule === "auto") { v = Math.max(0.5, Math.min(5, Math.round(v * 100) / 100)); b.dataset.line = Math.round(v * 240) + ":auto"; b.style.lineHeight = (v * 1.15).toFixed(3); }
+    else { v = Math.max(1, Math.min(200, v)); b.dataset.line = Math.round(v * 20) + ":" + rule; b.style.lineHeight = v + "pt"; }
+  }
+  const lsLabel = (rule, v) => rule === "auto" ? (Math.abs(v - 1) < 0.001 ? "1 (chuẩn)" : String(+v.toFixed(2)).replace(".", ",")) : (rule === "exact" ? "chính xác " : "tối thiểu ") + String(+v.toFixed(1)).replace(".", ",") + " pt";
+  function lsTargets(all) { return (all ? TextOps.leafBlocks(doc) : selBlocks()).filter(b => b !== doc && b.tagName !== "TD" && b.tagName !== "TH"); }
+  function stepLs(d) {
+    const bl = lsTargets(false); if (!bl.length) return toast("Đặt con trỏ vào đoạn cần chỉnh");
+    let shown = null;
+    op(() => bl.forEach(b => { const c = lsOf(b); if (c.rule === "auto") { setLs(b, "auto", c.v + d); shown = lsOf(b); } else { setLs(b, c.rule, c.v + d * 10); shown = lsOf(b); } }));
+    if (shown) toast("Khoảng cách dòng: " + lsLabel(shown.rule, shown.v));
+  }
+  $("wLsDown").addEventListener("click", () => stepLs(-0.1));
+  $("wLsUp").addEventListener("click", () => stepLs(0.1));
+  async function lineSpacingDlg() {
+    restoreSel();
+    const first = lsTargets(false)[0];
+    const c = lsOf(first);
+    const cs = first ? getComputedStyle(first) : null;
+    const ptOf = px => Math.round(parseFloat(px || 0) * 0.75 * 10) / 10;
+    const presetOf = c.rule === "auto" && [1, 1.15, 1.5, 2].find(x => Math.abs(x - c.v) < 0.01);
+    const r = await formDlg("Khoảng cách dòng & đoạn", body => {
+      const kind = chips([["1", "1 (chuẩn)"], ["1.15", "1,15"], ["1.5", "1,5"], ["2", "2 (gấp đôi)"], ["mult", "Bội số…"], ["atLeast", "Tối thiểu…"], ["exact", "Chính xác…"]], presetOf ? String(presetOf) : c.rule === "auto" ? "mult" : c.rule);
+      const val = h("input", { type: "number", step: "0.05", min: "0.5", value: c.rule === "auto" ? +c.v.toFixed(2) : c.v });
+      const unit = h("span", { style: "font-size:13px;color:#667" });
+      const slider = h("input", { type: "range", min: "0.5", max: "3", step: "0.05", value: c.rule === "auto" ? c.v : 1, style: "width:100%;margin-top:6px" });
+      const upd = () => {
+        const k = kind.value();
+        const isPt = k === "atLeast" || k === "exact";
+        if (/^[\d.]+$/.test(k)) { val.value = k; slider.value = k; }
+        val.step = isPt ? "0.5" : "0.05"; unit.textContent = isPt ? "điểm (pt) – ví dụ cỡ chữ 14 thì 18–21 pt" : "lần (1 = chuẩn, nhỏ hơn 1 = co dòng, lớn hơn 1 = giãn dòng)";
+        slider.style.display = isPt ? "none" : "";
+        if (isPt && +val.value < 5) val.value = Math.round(((cs ? parseFloat(cs.fontSize) * 0.75 : 14) * 1.2) * 2) / 2;
+        if (!isPt && +val.value > 5) val.value = 1;
+      };
+      kind.addEventListener("click", upd);
+      slider.addEventListener("input", () => { val.value = slider.value; if (!/^(mult)$/.test(kind.value())) { kind.querySelectorAll("button").forEach(x => x.classList.toggle("on", x.textContent === "Bội số…")); } });
+      val.addEventListener("input", () => { if (!(kind.value() === "atLeast" || kind.value() === "exact")) { slider.value = val.value; kind.querySelectorAll("button").forEach(x => x.classList.toggle("on", x.textContent === "Bội số…")); } });
+      const before = h("input", { type: "number", step: "1", min: "0", value: cs ? ptOf(cs.marginTop) : 0 });
+      const after = h("input", { type: "number", step: "1", min: "0", value: cs ? ptOf(cs.marginBottom) : 0 });
+      const spq = chips([["0", "0 pt"], ["3", "3 pt"], ["6", "6 pt"], ["12", "12 pt"]], null);
+      spq.addEventListener("click", () => { const v = spq.value(); if (v !== null) before.value = after.value = v; });
+      const allBox = h("input", { type: "checkbox" });
+      body.append(h("label", null, "Khoảng cách giữa các dòng"), kind, h("div", { className: "row", style: "align-items:center" }, val, unit), slider,
+        h("label", null, "Cách đoạn (pt)"), h("div", { className: "row" }, h("div", null, "Trước đoạn", before), h("div", null, "Sau đoạn", after)), spq,
+        h("label", { style: "display:flex;gap:8px;align-items:center" }, allBox, "Áp dụng cho toàn bộ văn bản"));
+      upd();
+      return () => {
+        const k = kind.value();
+        const rule = k === "atLeast" || k === "exact" ? k : "auto";
+        return { rule, v: +String(val.value).replace(",", ".") || 1, before: Math.max(0, +before.value || 0), after: Math.max(0, +after.value || 0), all: allBox.checked };
+      };
+    });
+    if (!r) return;
+    const bl = lsTargets(r.all);
+    if (!bl.length) return toast("Đặt con trỏ vào đoạn cần chỉnh");
+    op(() => bl.forEach(b => { setLs(b, r.rule, r.v); b.style.marginTop = r.before + "pt"; b.style.marginBottom = r.after + "pt"; }));
+    toast("Khoảng cách dòng " + lsLabel(r.rule, r.v) + " · trước " + r.before + " pt · sau " + r.after + " pt" + (r.all ? " · toàn văn bản" : ""));
+  }
 
   // ------------------------------------------------------------------ kiểu đoạn
   function fillStyles() {
