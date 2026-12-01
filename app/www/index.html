@@ -47,79 +47,188 @@
     <button class="ico" id="btnMenu" title="Thêm">⋮</button>
   </header>
 
-  <!-- Thanh công cụ Word -->
+  <!-- Thanh công cụ Word: thẻ theo mục -->
+  <div class="ribbon" id="wRib" data-for="wTools">
+    <button data-tab="font" class="on">🅰 Chữ</button>
+    <button data-tab="para">¶ Đoạn</button>
+    <button data-tab="ins">＋ Chèn</button>
+    <button data-tab="tbl">▦ Bảng</button>
+    <button data-tab="page">📄 Trang</button>
+    <button data-tab="rev">✎ Xem lại</button>
+  </div>
   <div class="toolbar" id="wTools">
-    <select id="wFont" title="Phông chữ">
-      <option>Times New Roman</option><option>Arial</option><option>Calibri</option><option>Tahoma</option>
-      <option>Cambria</option><option>Verdana</option><option>Courier New</option>
-    </select>
-    <select id="wSize" title="Cỡ chữ">
-      <option>8</option><option>9</option><option>10</option><option>11</option><option>12</option><option>13</option>
-      <option selected>14</option><option>15</option><option>16</option><option>18</option><option>20</option><option>22</option>
-      <option>24</option><option>26</option><option>28</option><option>32</option><option>36</option><option>48</option>
-    </select>
-    <select id="wStyle" title="Kiểu đoạn"><option value="">Kiểu…</option></select>
-    <button data-cmd="bold" class="tb"><b>B</b></button>
-    <button data-cmd="italic" class="tb"><i>I</i></button>
-    <button data-cmd="underline" class="tb"><u>U</u></button>
-    <button data-cmd="strikeThrough" class="tb"><s>S</s></button>
-    <span class="sep"></span>
-    <label class="tb color" title="Màu chữ">A<input type="color" id="wColor" value="#c00000"></label>
-    <label class="tb color hl" title="Tô nền chữ">✎<input type="color" id="wHl" value="#ffff00"></label>
-    <span class="sep"></span>
-    <button data-cmd="justifyLeft" class="tb" title="Căn trái">⫷</button>
-    <button data-cmd="justifyCenter" class="tb" title="Căn giữa">≡</button>
-    <button data-cmd="justifyRight" class="tb" title="Căn phải">⫸</button>
-    <button data-cmd="justifyFull" class="tb" title="Căn đều">☰</button>
-    <span class="sep"></span>
-    <button id="wBullet" class="tb" title="Gạch đầu dòng">•≡</button>
-    <button id="wNumber" class="tb" title="Đánh số">1≡</button>
-    <button id="wOutdent" class="tb" title="Giảm lề">⇤</button>
-    <button id="wIndent" class="tb" title="Tăng lề">⇥</button>
-    <button id="wLsDown" class="tb" title="Co dòng (khoảng cách dòng hẹp lại)">↕−</button>
-    <button id="wLsUp" class="tb" title="Giãn dòng (khoảng cách dòng rộng ra)">↕＋</button>
-    <span class="sep"></span>
-    <button class="tb drop" data-menu="mFormat">Đoạn ▾</button>
-    <button class="tb drop" data-menu="mInsert">Chèn ▾</button>
-    <button class="tb drop" data-menu="mTable">Bảng ▾</button>
-    <button class="tb drop" data-menu="mPage">Trang ▾</button>
-    <button class="tb drop" data-menu="mReview">Xem lại ▾</button>
-    <button id="wClear" class="tb" title="Xóa định dạng">⌫A</button>
-    <button id="wZoomOut" class="tb">−</button>
-    <button id="wZoomIn" class="tb">＋</button>
+    <div class="panel on" data-panel="font">
+      <select id="wFont" title="Phông chữ">
+        <option>Times New Roman</option><option>Arial</option><option>Calibri</option><option>Tahoma</option>
+        <option>Cambria</option><option>Verdana</option><option>Courier New</option>
+      </select>
+      <select id="wSize" title="Cỡ chữ">
+        <option>8</option><option>9</option><option>10</option><option>11</option><option>12</option><option>13</option>
+        <option selected>14</option><option>15</option><option>16</option><option>18</option><option>20</option><option>22</option>
+        <option>24</option><option>26</option><option>28</option><option>32</option><option>36</option><option>48</option>
+      </select>
+      <button data-cmd="bold" class="tb" title="Đậm"><b>B</b></button>
+      <button data-cmd="italic" class="tb" title="Nghiêng"><i>I</i></button>
+      <button data-cmd="underline" class="tb" title="Gạch chân"><u>U</u></button>
+      <button data-cmd="strikeThrough" class="tb" title="Gạch ngang"><s>S</s></button>
+      <label class="tb color" title="Màu chữ">A<input type="color" id="wColor" value="#c00000"></label>
+      <label class="tb color hl" title="Tô nền chữ">✎<input type="color" id="wHl" value="#ffff00"></label>
+      <button class="tb lb" data-proxy='#mFormat [data-cmd2="superscript"]'>x² Trên</button>
+      <button class="tb lb" data-proxy='#mFormat [data-cmd2="subscript"]'>x₂ Dưới</button>
+      <button class="tb lb" data-proxy='#mFormat [data-case="upper"]'>AA In hoa</button>
+      <button class="tb lb" data-proxy='#mFormat [data-case="lower"]'>aa In thường</button>
+      <button id="wClear" class="tb lb" title="Xóa định dạng">⌫ Xóa định dạng</button>
+    </div>
+    <div class="panel" data-panel="para">
+      <select id="wStyle" title="Kiểu đoạn"><option value="">Kiểu…</option></select>
+      <button data-cmd="justifyLeft" class="tb" title="Căn trái">⫷</button>
+      <button data-cmd="justifyCenter" class="tb" title="Căn giữa">≡</button>
+      <button data-cmd="justifyRight" class="tb" title="Căn phải">⫸</button>
+      <button data-cmd="justifyFull" class="tb" title="Căn đều hai bên">☰</button>
+      <span class="sep"></span>
+      <button id="wBullet" class="tb" title="Gạch đầu dòng">•≡</button>
+      <button id="wNumber" class="tb" title="Đánh số">1≡</button>
+      <button id="wOutdent" class="tb" title="Giảm lề">⇤</button>
+      <button id="wIndent" class="tb" title="Tăng lề">⇥</button>
+      <span class="sep"></span>
+      <button class="tb lb" data-proxy="#mFormat [data-lsdlg]">↕ Khoảng cách dòng…</button>
+      <button id="wLsDown" class="tb" title="Co dòng">↕−</button>
+      <button id="wLsUp" class="tb" title="Giãn dòng">↕＋</button>
+      <button class="tb lb" data-proxy='#mFormat [data-ls="1"]'>Dòng 1 chuẩn</button>
+      <button class="tb lb" data-proxy='#mFormat [data-ls="1.5"]'>Dòng 1,5</button>
+      <span class="sep"></span>
+      <button class="tb lb" data-proxy='#mFormat [data-sp="0"]'>Cách đoạn 0</button>
+      <button class="tb lb" data-proxy='#mFormat [data-sp="6"]'>Cách đoạn 6pt</button>
+      <button class="tb lb" data-proxy='#mFormat [data-fi="1"]'>Thụt đầu dòng</button>
+      <button class="tb lb" data-proxy='#mFormat [data-fi="0"]'>Bỏ thụt</button>
+      <button class="tb drop" data-menu="mFormat">Thêm ▾</button>
+    </div>
+    <div class="panel" data-panel="ins">
+      <button class="tb lb" data-proxy='#mInsert [data-ins="image"]'>🖼 Ảnh</button>
+      <button class="tb lb" data-proxy='#mTable [data-tb="new"]'>▦ Bảng</button>
+      <button class="tb lb" data-proxy='#mInsert [data-ins="pagebreak"]'>⤓ Ngắt trang</button>
+      <button class="tb lb" data-proxy='#mInsert [data-ins="datevn"]'>📅 Ngày… tháng… năm…</button>
+      <button class="tb lb" data-proxy='#mInsert [data-ins="date"]'>📅 dd/mm/yyyy</button>
+      <button class="tb lb" data-proxy='#mInsert [data-ins="hr"]'>― Đường kẻ</button>
+      <button class="tb lb" data-proxy='#mInsert [data-ins="symbol"]'>Ω Ký tự</button>
+      <button class="tb lb" data-proxy='#mPage [data-pg="pnum"]'># Số trang</button>
+      <button class="tb lb" data-proxy='#mReview [data-rv="note"]'>¹ Chú thích cuối trang</button>
+      <button class="tb lb" data-proxy='#mReview [data-rv="toc"]'>📑 Mục lục</button>
+      <button class="tb lb" data-proxy='#mReview [data-rv="comment"]'>💬 Ghi chú</button>
+    </div>
+    <div class="panel" data-panel="tbl">
+      <button class="tb lb" data-proxy='#mTable [data-tb="new"]'>＋ Bảng mới</button>
+      <button class="tb lb" data-proxy='#mTable [data-tb="rowBelow"]'>↓ Thêm hàng</button>
+      <button class="tb lb" data-proxy='#mTable [data-tb="colRight"]'>→ Thêm cột</button>
+      <button class="tb lb" data-proxy='#mTable [data-tb="delRow"]'>✖ Xóa hàng</button>
+      <button class="tb lb" data-proxy='#mTable [data-tb="delCol"]'>✖ Xóa cột</button>
+      <button class="tb lb" data-proxy='#mTable [data-tb="merge"]'>⊞ Gộp ô</button>
+      <button class="tb lb" data-proxy='#mTable [data-tb="split"]'>⊟ Tách ô</button>
+      <button class="tb lb" data-proxy='#mTable [data-tb="shade"]'>🎨 Tô màu ô</button>
+      <button class="tb lb" data-proxy='#mTable [data-tb="vmid"]'>⇕ Giữa ô</button>
+      <button class="tb lb" data-proxy='#mTable [data-tb="border"]'>▢ Viền bảng</button>
+      <button class="tb lb" data-proxy='#mTable [data-tb="even"]'>▥ Chia đều cột</button>
+      <button class="tb drop" data-menu="mTable">Thêm ▾</button>
+    </div>
+    <div class="panel" data-panel="page">
+      <button class="tb lb" data-proxy='#mPage [data-pg="view"]'>📄 Dạng trang / dạng đọc</button>
+      <button class="tb lb" data-proxy='#mPage [data-pg="setup"]'>📐 Khổ giấy & lề</button>
+      <button class="tb lb" data-proxy='#mPage [data-pg="hdr"]'>⬆ Tiêu đề trang</button>
+      <button class="tb lb" data-proxy='#mPage [data-pg="ftr"]'>⬇ Chân trang</button>
+      <button class="tb lb" data-proxy='#mPage [data-pg="pnumOf"]'># Trang x / y</button>
+      <button id="wZoomOut" class="tb" title="Thu nhỏ">−</button>
+      <button id="wZoomIn" class="tb" title="Phóng to">＋</button>
+      <button class="tb lb" data-proxy='#mMain [data-act="print"]'>🖨 In / PDF</button>
+    </div>
+    <div class="panel" data-panel="rev">
+      <button class="tb lb" data-proxy='#mMain [data-act="find"]'>🔍 Tìm & thay</button>
+      <button class="tb lb" data-proxy='#mMain [data-act="quick"]'>⚡ Xử lý nhanh</button>
+      <button class="tb lb" data-proxy="#rvTrack" data-sync="1">✎ Bật theo dõi thay đổi</button>
+      <button class="tb lb" data-proxy='#mReview [data-rv="acceptAll"]'>✔ Chấp nhận tất cả</button>
+      <button class="tb lb" data-proxy='#mReview [data-rv="rejectAll"]'>✖ Từ chối tất cả</button>
+      <button class="tb lb" data-proxy='#mReview [data-rv="comments"]'>🗂 Xem ghi chú</button>
+      <button class="tb lb" data-proxy='#mMain [data-act="info"]'>ℹ Đếm chữ</button>
+      <button class="tb drop" data-menu="mReview">Thêm ▾</button>
+    </div>
   </div>
 
-  <!-- Thanh công cụ Excel -->
+  <!-- Thanh công cụ Excel: thẻ theo mục -->
+  <div class="ribbon" id="xRib" data-for="xTools">
+    <button data-tab="font" class="on">🅰 Chữ</button>
+    <button data-tab="cell">▦ Ô & số</button>
+    <button data-tab="rc">↕ Hàng/Cột</button>
+    <button data-tab="data">⚙ Dữ liệu</button>
+    <button data-tab="ins">📊 Chèn & In</button>
+  </div>
   <div class="toolbar" id="xTools">
-    <button id="xFmt" class="tb" title="Định dạng ô đầy đủ">Định dạng…</button>
-    <button data-x="bold" class="tb"><b>B</b></button>
-    <button data-x="italic" class="tb"><i>I</i></button>
-    <button data-x="underline" class="tb"><u>U</u></button>
-    <select id="xSize" title="Cỡ chữ">
-      <option>8</option><option>9</option><option>10</option><option selected>11</option><option>12</option><option>13</option>
-      <option>14</option><option>16</option><option>18</option><option>20</option><option>24</option>
-    </select>
-    <label class="tb color" title="Màu chữ">A<input type="color" id="xColor" value="#c00000"></label>
-    <label class="tb color hl" title="Màu nền ô">▦<input type="color" id="xFill" value="#ffff00"></label>
-    <span class="sep"></span>
-    <button data-x="left" class="tb">⫷</button>
-    <button data-x="center" class="tb">≡</button>
-    <button data-x="right" class="tb">⫸</button>
-    <button data-x="wrap" class="tb" title="Xuống dòng trong ô">↵</button>
-    <button data-x="merge" class="tb" title="Gộp / tách ô">⊞</button>
-    <button data-x="border" class="tb" title="Kẻ viền">▢</button>
-    <span class="sep"></span>
-    <button class="tb drop" data-menu="mNumFmt">Số ▾</button>
-    <button class="tb drop" data-menu="mRowCol">Hàng/Cột ▾</button>
-    <button class="tb drop" data-menu="mData">Dữ liệu ▾</button>
-    <button class="tb drop" data-menu="mView">Xem ▾</button>
-    <button id="xFilter" class="tb" title="Lọc dữ liệu">⏷ Lọc</button>
-    <button id="xChart" class="tb" title="Vẽ biểu đồ từ vùng chọn">📊</button>
-    <button id="xFx" class="tb" title="Chèn hàm">fx</button>
-    <button data-x="sum" class="tb" title="Tính tổng">Σ</button>
-    <button data-x="clear" class="tb" title="Xóa nội dung">⌫</button>
-    <button id="xZoomOut" class="tb">−</button>
-    <button id="xZoomIn" class="tb">＋</button>
+    <div class="panel on" data-panel="font">
+      <button id="xFmt" class="tb lb" title="Định dạng ô đầy đủ">🎛 Định dạng…</button>
+      <button data-x="bold" class="tb"><b>B</b></button>
+      <button data-x="italic" class="tb"><i>I</i></button>
+      <button data-x="underline" class="tb"><u>U</u></button>
+      <select id="xSize" title="Cỡ chữ">
+        <option>8</option><option>9</option><option>10</option><option selected>11</option><option>12</option><option>13</option>
+        <option>14</option><option>16</option><option>18</option><option>20</option><option>24</option>
+      </select>
+      <label class="tb color" title="Màu chữ">A<input type="color" id="xColor" value="#c00000"></label>
+      <label class="tb color hl" title="Màu nền ô">▦<input type="color" id="xFill" value="#ffff00"></label>
+      <button data-x="clear" class="tb lb" title="Xóa nội dung">⌫ Xóa nội dung</button>
+    </div>
+    <div class="panel" data-panel="cell">
+      <button data-x="left" class="tb" title="Căn trái">⫷</button>
+      <button data-x="center" class="tb" title="Căn giữa">≡</button>
+      <button data-x="right" class="tb" title="Căn phải">⫸</button>
+      <button data-x="wrap" class="tb lb" title="Xuống dòng trong ô">↵ Xuống dòng</button>
+      <button data-x="merge" class="tb lb" title="Gộp / tách ô">⊞ Gộp ô</button>
+      <button data-x="border" class="tb lb" title="Kẻ viền">▢ Kẻ viền</button>
+      <span class="sep"></span>
+      <button class="tb lb" data-proxy='#mNumFmt [data-nf="#,##0"]'>1.234</button>
+      <button class="tb lb" data-proxy='#mNumFmt [data-nf="#,##0.00"]'>1.234,56</button>
+      <button class="tb lb" data-proxy='#mNumFmt [data-nf="0%"]'>%</button>
+      <button class="tb lb" data-proxy='#mNumFmt [data-nf="dd/mm/yyyy"]'>Ngày</button>
+      <button class="tb lb" data-proxy='#mNumFmt [data-nf="@"]'>Văn bản</button>
+      <button class="tb lb" data-proxy='#mNumFmt [data-nf="General"]'>Chung</button>
+      <button class="tb lb" data-proxy='#mData [data-dt="cf"]'>🎨 Có điều kiện</button>
+    </div>
+    <div class="panel" data-panel="rc">
+      <button class="tb lb" data-proxy='#mRowCol [data-rc="rowAbove"]'>↑ Chèn hàng</button>
+      <button class="tb lb" data-proxy='#mRowCol [data-rc="colLeft"]'>← Chèn cột</button>
+      <button class="tb lb" data-proxy='#mRowCol [data-rc="delRow"]'>✖ Xóa hàng</button>
+      <button class="tb lb" data-proxy='#mRowCol [data-rc="delCol"]'>✖ Xóa cột</button>
+      <button class="tb lb" data-proxy='#mRowCol [data-rc="wider"]'>↔ Cột rộng</button>
+      <button class="tb lb" data-proxy='#mRowCol [data-rc="narrower"]'>→← Cột hẹp</button>
+      <button class="tb lb" data-proxy='#mView [data-vw="hideRows"]'>Ẩn hàng</button>
+      <button class="tb lb" data-proxy='#mView [data-vw="hideCols"]'>Ẩn cột</button>
+      <button class="tb lb" data-proxy='#mView [data-vw="unhide"]'>Hiện tất cả</button>
+      <button class="tb lb" data-proxy='#mView [data-vw="here"]'>❄ Cố định</button>
+      <button class="tb lb" data-proxy='#mView [data-vw="none"]'>Bỏ cố định</button>
+      <button class="tb drop" data-menu="mRowCol">Thêm ▾</button>
+    </div>
+    <div class="panel" data-panel="data">
+      <button data-x="sum" class="tb lb" title="Tính tổng">Σ Tổng</button>
+      <button id="xFx" class="tb lb" title="Chèn hàm">fx Hàm</button>
+      <button id="xFilter" class="tb lb" title="Lọc dữ liệu">⏷ Lọc</button>
+      <button class="tb lb" data-proxy='#mData [data-dt="sortAsc"]'>A→Z</button>
+      <button class="tb lb" data-proxy='#mData [data-dt="sortDesc"]'>Z→A</button>
+      <button class="tb lb" data-proxy='#mData [data-dt="select"]'>▭ Chọn vùng</button>
+      <button class="tb lb" data-proxy='#mData [data-dt="fillDown"]'>⇩ Điền xuống</button>
+      <button class="tb lb" data-proxy='#mData [data-dt="series"]'>1,2,3 Dãy số</button>
+      <button class="tb lb" data-proxy='#mData [data-dt="copy"]'>📋 Chép</button>
+      <button class="tb lb" data-proxy='#mData [data-dt="paste"]'>📥 Dán</button>
+      <button class="tb lb" data-proxy='#mData [data-dt="errors"]'>⚠ Lỗi công thức</button>
+      <button class="tb drop" data-menu="mData">Thêm ▾</button>
+    </div>
+    <div class="panel" data-panel="ins">
+      <button id="xChart" class="tb lb" title="Vẽ biểu đồ từ vùng chọn">📊 Biểu đồ</button>
+      <button class="tb lb" data-proxy='#mData [data-dt="newSheet"]'>＋ Trang tính</button>
+      <button class="tb lb" data-proxy='#mData [data-dt="renameSheet"]'>✎ Đổi tên trang</button>
+      <button class="tb lb" data-proxy='#mMain [data-act="pageSetup"]'>📐 Trang in</button>
+      <button class="tb lb" data-proxy='#mMain [data-act="print"]'>🖨 In / PDF</button>
+      <button class="tb lb" data-proxy='#mMain [data-act="find"]'>🔍 Tìm & thay</button>
+      <button class="tb lb" data-proxy='#mMain [data-act="quick"]'>⚡ Xử lý nhanh</button>
+      <button id="xZoomOut" class="tb" title="Thu nhỏ">−</button>
+      <button id="xZoomIn" class="tb" title="Phóng to">＋</button>
+    </div>
   </div>
 
   <!-- Thanh công thức Excel -->

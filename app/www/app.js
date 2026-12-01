@@ -69,6 +69,8 @@
   function setMode(kind) {
     const w = kind === "word";
     $("wTools").classList.toggle("show", w);
+    $("wRib").classList.toggle("show", w);
+    $("xRib").classList.toggle("show", !w);
     $("wWrap").classList.toggle("show", w);
     $("xTools").classList.toggle("show", !w);
     $("xBar").classList.toggle("show", !w);
@@ -444,6 +446,27 @@
     const fs = $("wFont"); if (![...fs.options].some(o => o.value === ff)) { const o = document.createElement("option"); o.textContent = ff; fs.appendChild(o); }
     fs.value = ff;
   }
+  // thẻ theo mục: chạm thẻ → hiện nhóm nút tương ứng
+  document.querySelectorAll(".ribbon").forEach(rib => {
+    const tools = $(rib.dataset.for), key = "svbTab_" + rib.id;
+    const pick = tab => {
+      if (!rib.querySelector(`[data-tab="${tab}"]`)) return;
+      rib.querySelectorAll("[data-tab]").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+      tools.querySelectorAll(".panel").forEach(p => p.classList.toggle("on", p.dataset.panel === tab));
+      tools.scrollLeft = 0;
+      const on = rib.querySelector(".on"); if (on && on.scrollIntoView) on.scrollIntoView({ inline: "nearest", block: "nearest" });
+      try { localStorage.setItem(key, tab); } catch (e) { }
+    };
+    rib.addEventListener("mousedown", e => e.preventDefault());
+    rib.addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) pick(b.dataset.tab); });
+    try { const t = localStorage.getItem(key); if (t) pick(t); } catch (e) { }
+  });
+  // nút trong thẻ gọi đúng chức năng sẵn có trong menu
+  document.querySelectorAll("[data-proxy]").forEach(b => b.addEventListener("click", () => {
+    const t = document.querySelector(b.dataset.proxy); if (!t) return;
+    t.click();
+    if (b.dataset.sync) setTimeout(() => { b.textContent = t.textContent; }, 0);
+  }));
   // nút không lấy mất con trỏ soạn thảo
   document.querySelectorAll(".toolbar button, .toolbar label, .menu button").forEach(b => b.addEventListener("mousedown", e => e.preventDefault()));
   document.querySelectorAll("#wTools [data-cmd]").forEach(b => b.addEventListener("click", () => exec(b.dataset.cmd)));
