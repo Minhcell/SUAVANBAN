@@ -73,6 +73,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Tạo bản web offline (PWA)
         run: python3 tools/make_web.py "1.0.${{ github.run_number }}"
+      - name: Chèn khóa kích hoạt (web)
+        env:
+          PUB: ${{ secrets.UNLOCK_PUBKEY }}
+          PUB_DEFAULT: "BBEKRpBYPPtPeG9028ZstI0jEN2uyJQLXt3OY2z8OAfzcpvq0N63CyuYIjtTgKPDDOtgO9Az3hpNJgHwRZ112uA"
+        run: for f in $(find dist-web -name "*.html"); do python3 tools/unlockpc/inject-web.py "$f" SuaVanBanWeb; done
       - name: Nén thư mục web
         run: cd dist-web && zip -qr ../SuaVanBan-Web.zip .
       - uses: actions/upload-artifact@v4
